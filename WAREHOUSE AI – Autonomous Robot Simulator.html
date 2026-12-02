@@ -1,0 +1,3053 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>WAREHOUSE AI – 3D Autonomous Robot Simulator</title>
+<style>
+:root{
+  --bg:#060b14;
+  --panel:rgba(10,17,30,0.88);
+  --panel-solid:#0b1322;
+  --surface:#111c30;
+  --surface-2:#16243d;
+  --border:#1e3252;
+  --border-hi:#2c4a78;
+  --text:#e2ecfa;
+  --muted:#7d93b8;
+  --cyan:#22d3ee;
+  --blue:#3b82f6;
+  --green:#34d399;
+  --amber:#fbbf24;
+  --orange:#fb923c;
+  --red:#f87171;
+  --violet:#a78bfa;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{
+  height:100%;margin:0;overflow:hidden;
+  background:var(--bg);color:var(--text);
+  font:12px/1.4 'Inter',system-ui,-apple-system,"Segoe UI",sans-serif;
+  user-select:none;
+}
+#app{
+  display:grid;
+  height:100vh;width:100vw;
+  grid-template-rows:50px 1fr 58px;
+  grid-template-columns:1fr 300px;
+  grid-template-areas:
+    "top top"
+    "view side"
+    "bot side";
+  gap:8px;
+  padding:8px;
+  background:radial-gradient(ellipse at 40% 35%,#0e1b33 0%,#050912 75%);
+}
+body.fs #app{
+  grid-template-rows:1fr;
+  grid-template-columns:1fr;
+  grid-template-areas:"view";
+  padding:0;gap:0;
+}
+body.fs #topbar,body.fs #side,body.fs #botbar{display:none!important}
+body.fs #fsExit{display:flex}
+
+/* TOP BAR */
+#topbar{
+  grid-area:top;
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:0 14px;
+  background:var(--panel);
+  border:1px solid var(--border);
+  border-radius:12px;
+  backdrop-filter:blur(12px);
+}
+.brand{display:flex;align-items:center;gap:10px}
+.brand-mark{
+  width:28px;height:28px;border-radius:8px;
+  background:linear-gradient(135deg,#0891b2,#2563eb);
+  display:grid;place-items:center;
+  box-shadow:0 0 16px rgba(34,211,238,0.35);
+}
+.brand-mark svg{width:17px;height:17px;fill:none;stroke:#fff;stroke-width:2}
+.brand-title{font-size:15px;font-weight:700;letter-spacing:2px;color:#f1f5f9}
+.brand-title span{color:var(--cyan)}
+.brand-sub{font-size:10px;color:var(--muted);letter-spacing:1px;text-transform:uppercase;margin-left:2px}
+.top-metrics{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pill{
+  display:inline-flex;align-items:center;gap:6px;
+  padding:4px 11px;border-radius:999px;
+  background:var(--surface);border:1px solid var(--border);
+  font-size:11px;color:var(--muted);font-weight:500;
+}
+.pill b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
+.pill .dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green)}
+.pill.paused .dot{background:var(--amber);box-shadow:0 0 8px var(--amber)}
+.pill.cyan b{color:var(--cyan)}
+.pill.green b{color:var(--green)}
+.top-actions{display:flex;align-items:center;gap:6px}
+
+/* BUTTONS & INPUTS */
+button,select,input{
+  background:var(--surface);color:var(--text);
+  border:1px solid var(--border);border-radius:8px;
+  padding:5px 10px;font:inherit;transition:all .15s ease;
+}
+button{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:5px;font-weight:500}
+button:hover{border-color:var(--cyan);color:var(--cyan);background:var(--surface-2)}
+button.on,button.primary{
+  background:rgba(34,211,238,0.14);
+  border-color:var(--cyan);color:var(--cyan);
+  box-shadow:0 0 12px rgba(34,211,238,0.15);
+}
+button.warn{border-color:rgba(251,146,60,0.5);color:var(--orange)}
+button.warn:hover{border-color:var(--orange);background:rgba(251,146,60,0.14)}
+button.danger{border-color:rgba(248,113,113,0.4);color:var(--red)}
+button.danger:hover{border-color:var(--red);background:rgba(248,113,113,0.12)}
+select{cursor:pointer}
+input[type=number]{width:52px;text-align:center}
+input[type=range]{accent-color:var(--cyan);cursor:pointer;height:4px;padding:0;border:none;background:transparent}
+
+/* MAIN 3D VIEWPORT */
+#viewport{
+  grid-area:view;
+  position:relative;min-width:0;min-height:0;
+  border:1px solid var(--border);border-radius:12px;overflow:hidden;
+  background:#070c17;
+  box-shadow:inset 0 0 40px rgba(0,0,0,0.6);
+}
+body.fs #viewport{border-radius:0;border:none}
+#glwrap{position:absolute;inset:0;width:100%;height:100%}
+#glwrap canvas{display:block;width:100%;height:100%;outline:none;cursor:grab}
+#glwrap canvas:active{cursor:grabbing}
+
+/* PROJECTED 3D ROBOT HUD BADGES */
+#hud3d{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.rbadge{
+  position:absolute;transform:translate(-50%,-100%);
+  display:flex;flex-direction:column;align-items:center;gap:2px;
+  pointer-events:auto;cursor:pointer;
+  transition:opacity .15s;
+}
+.rbadge-pill{
+  display:flex;align-items:center;gap:5px;
+  padding:2px 7px;border-radius:6px;
+  background:rgba(7,13,24,0.88);
+  border:1px solid rgba(255,255,255,0.18);
+  backdrop-filter:blur(6px);
+  font-size:10px;font-weight:700;letter-spacing:0.4px;
+  white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,0.5);
+}
+.rbadge.sel .rbadge-pill{
+  border-color:var(--cyan);
+  box-shadow:0 0 12px rgba(34,211,238,0.45);
+}
+.rbadge-id{font-weight:800}
+.rbadge-st{color:#94a3b8;font-weight:500;font-size:9px}
+.rbadge-bat{width:34px;height:3px;background:#0f172a;border-radius:2px;overflow:hidden}
+.rbadge-bat i{display:block;height:100%}
+.comm-tag{
+  position:absolute;transform:translate(-50%,-50%);
+  padding:2px 6px;border-radius:999px;
+  background:rgba(251,191,36,0.18);border:1px solid rgba(251,191,36,0.7);
+  color:#fde68a;font-size:9px;font-weight:700;letter-spacing:0.6px;
+  white-space:nowrap;backdrop-filter:blur(4px);
+}
+
+/* FLOATING CAMERA & OVERLAY BARS */
+#camBar{
+  position:absolute;top:12px;left:12px;
+  display:flex;align-items:center;gap:4px;flex-wrap:wrap;
+  padding:4px;border-radius:10px;
+  background:rgba(8,14,26,0.82);border:1px solid var(--border);
+  backdrop-filter:blur(10px);z-index:5;
+}
+#camBar button{padding:4px 8px;font-size:11px;border-radius:7px;background:transparent;border-color:transparent}
+#camBar button:hover{background:var(--surface);border-color:var(--border-hi)}
+#camBar button.on{background:rgba(34,211,238,0.16);border-color:var(--cyan);color:var(--cyan)}
+.vsep{width:1px;height:16px;background:var(--border);margin:0 2px}
+
+#topRightOverlay{
+  position:absolute;top:12px;right:12px;
+  display:flex;align-items:center;gap:6px;z-index:5;
+}
+#fsExit{
+  display:none;align-items:center;gap:8px;
+  padding:5px 10px;border-radius:10px;
+  background:rgba(8,14,26,0.88);border:1px solid var(--cyan);
+  color:var(--cyan);font-size:11px;font-weight:600;
+}
+
+#hintBar{
+  position:absolute;left:12px;bottom:12px;z-index:5;
+  padding:5px 10px;border-radius:8px;
+  background:rgba(7,12,22,0.82);border:1px solid var(--border);
+  color:var(--muted);font-size:11px;backdrop-filter:blur(8px);
+  pointer-events:none;
+}
+#algoLegend{
+  position:absolute;right:12px;bottom:12px;z-index:5;
+  display:flex;align-items:center;gap:10px;
+  padding:5px 10px;border-radius:8px;
+  background:rgba(7,12,22,0.82);border:1px solid var(--border);
+  font-size:10px;color:var(--muted);backdrop-filter:blur(8px);
+  pointer-events:none;
+}
+.lg{display:inline-flex;align-items:center;gap:4px}
+.lg i{display:inline-block;width:8px;height:8px;border-radius:2px}
+
+/* COMPACT RIGHT SIDE PANEL */
+#side{
+  grid-area:side;
+  display:flex;flex-direction:column;min-height:0;
+  background:var(--panel);border:1px solid var(--border);
+  border-radius:12px;backdrop-filter:blur(12px);overflow:hidden;
+}
+.side-tabs{
+  display:grid;grid-template-columns:repeat(3,1fr);
+  gap:4px;padding:6px;border-bottom:1px solid var(--border);
+  background:rgba(7,12,22,0.5);
+}
+.side-tabs button{padding:5px 4px;font-size:11px;border-radius:7px;background:transparent;border-color:transparent;color:var(--muted)}
+.side-tabs button.on{background:var(--surface-2);border-color:var(--border-hi);color:var(--cyan)}
+#sideBody{flex:1;overflow-y:auto;padding:10px}
+#sideBody::-webkit-scrollbar{width:5px}
+#sideBody::-webkit-scrollbar-thumb{background:#213554;border-radius:4px}
+
+.sec-title{
+  margin:12px 0 6px;font-size:10px;font-weight:700;
+  letter-spacing:1.4px;text-transform:uppercase;color:var(--cyan);
+  display:flex;align-items:center;justify-content:space-between;
+}
+.sec-title:first-child{margin-top:0}
+.robot-header{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:8px 10px;border-radius:10px;
+  background:var(--surface);border:1px solid var(--border);margin-bottom:8px;
+}
+.robot-id-wrap{display:flex;align-items:center;gap:8px}
+.robot-swatch{width:12px;height:26px;border-radius:4px}
+.robot-name{font-size:15px;font-weight:700}
+.status-badge{
+  padding:2px 8px;border-radius:999px;font-size:10px;font-weight:600;
+  background:rgba(34,211,238,0.14);color:var(--cyan);border:1px solid rgba(34,211,238,0.35);
+}
+.status-badge.Picking,.status-badge.Unloading{background:rgba(251,146,60,0.16);color:var(--orange);border-color:rgba(251,146,60,0.4)}
+.status-badge.Charging{background:rgba(52,211,153,0.16);color:var(--green);border-color:rgba(52,211,153,0.4)}
+.status-badge.Idle{background:rgba(125,147,184,0.14);color:var(--muted);border-color:var(--border)}
+.status-badge.Rerouting{background:rgba(251,191,36,0.18);color:var(--amber);border-color:rgba(251,191,36,0.55)}
+.status-badge.Blocked,.status-badge.DeliveryImpossible{background:rgba(248,113,113,0.18);color:var(--red);border-color:rgba(248,113,113,0.55)}
+
+.kv{
+  display:grid;grid-template-columns:86px 1fr;gap:5px 8px;
+  padding:8px 10px;border-radius:10px;
+  background:rgba(17,28,48,0.65);border:1px solid var(--border);
+  margin-bottom:8px;font-size:11px;
+}
+.kv span{color:var(--muted)}
+.kv b{font-weight:600;color:var(--text);word-break:break-word}
+
+.bat-card{
+  padding:8px 10px;border-radius:10px;
+  background:rgba(17,28,48,0.65);border:1px solid var(--border);margin-bottom:8px;
+}
+.bat-row{display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;font-size:11px}
+.bar{height:7px;background:#070d18;border-radius:999px;overflow:hidden;border:1px solid var(--border)}
+.bar i{display:block;height:100%;transition:width .2s}
+
+.dec-box{
+  padding:8px 10px;border-radius:10px;
+  background:rgba(17,28,48,0.65);border:1px solid var(--border);
+  margin-bottom:8px;
+}
+.dec-act{font-weight:700;color:var(--cyan);font-size:12px;margin-bottom:2px}
+.dec-why{color:var(--muted);font-size:11px;line-height:1.35}
+
+.ln{
+  padding:4px 0;border-bottom:1px solid rgba(30,50,82,0.6);
+  font-size:11px;color:var(--muted);line-height:1.35;
+}
+.ln.g{color:var(--green)}.ln.w{color:var(--orange)}.ln.e{color:var(--red)}
+
+.fleet-row{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:6px 8px;border-radius:8px;margin-bottom:5px;
+  background:var(--surface);border:1px solid var(--border);cursor:pointer;
+}
+.fleet-row:hover,.fleet-row.sel{border-color:var(--cyan);background:var(--surface-2)}
+.inv-row{margin-bottom:7px}
+.inv-head{display:flex;justify-content:space-between;font-size:11px;margin-bottom:3px}
+
+/* BOTTOM CONTROL DOCK */
+#botbar{
+  grid-area:bot;
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:0 12px;
+  background:var(--panel);border:1px solid var(--border);
+  border-radius:12px;backdrop-filter:blur(12px);
+  position:relative;
+}
+.bot-group{display:flex;align-items:center;gap:6px}
+.speed-wrap{display:flex;align-items:center;gap:6px;padding:3px 8px;border-radius:8px;background:var(--surface);border:1px solid var(--border)}
+.speed-wrap input{width:76px}
+.speed-wrap b{min-width:24px;text-align:right;color:var(--cyan);font-variant-numeric:tabular-nums}
+.train-chip{
+  display:flex;align-items:center;gap:6px;
+  padding:3px 8px;border-radius:8px;
+  background:var(--surface);border:1px solid var(--border);font-size:11px;
+}
+.train-chip span{color:var(--muted)}
+.train-chip b{color:var(--green);font-variant-numeric:tabular-nums}
+
+/* POPOVER FOR FLOOR TOOLS & ENV */
+#toolsPop{
+  display:none;position:absolute;bottom:66px;right:0;width:300px;
+  padding:12px;border-radius:12px;
+  background:var(--panel-solid);border:1px solid var(--border-hi);
+  box-shadow:0 16px 40px rgba(0,0,0,0.65);z-index:30;
+}
+#toolsPop.open{display:block}
+.tool-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-bottom:8px}
+.env-row{display:flex;align-items:center;gap:6px}
+
+/* ANALYTICS MODAL OVERLAY */
+#anModal{
+  display:none;position:fixed;inset:0;z-index:50;
+  background:rgba(4,8,16,0.75);backdrop-filter:blur(8px);
+  align-items:center;justify-content:center;padding:24px;
+}
+#anModal.open{display:flex}
+.modal-card{
+  width:min(1080px,95vw);max-height:88vh;
+  display:flex;flex-direction:column;gap:12px;
+  padding:16px;border-radius:14px;
+  background:var(--panel-solid);border:1px solid var(--border-hi);
+  box-shadow:0 24px 60px rgba(0,0,0,0.75);
+}
+.modal-head{display:flex;align-items:center;justify-content:space-between}
+.modal-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:8px}
+.kpi{background:var(--surface);border:1px solid var(--border);border-radius:9px;padding:7px 10px}
+.kpi small{display:block;color:var(--muted);font-size:10px}
+.kpi b{font-size:15px;color:var(--cyan)}
+.charts-grid{
+  display:grid;grid-template-columns:repeat(3,1fr);gap:10px;
+  min-height:300px;overflow:auto;
+}
+.charts-grid canvas{
+  width:100%;height:160px;background:#070d18;
+  border:1px solid var(--border);border-radius:10px;
+}
+.log-scroll{
+  height:140px;overflow:auto;padding:8px 10px;
+  background:#070d18;border:1px solid var(--border);border-radius:10px;
+  font:11px ui-monospace,Consolas,monospace;
+}
+
+/* LOADING BANNER */
+#loadMsg{
+  position:absolute;inset:0;display:grid;place-items:center;
+  background:#060b14;z-index:20;color:var(--cyan);font-size:13px;letter-spacing:1px;
+}
+@media(max-width:1080px){
+  #app{grid-template-columns:1fr 265px}
+  .brand-sub{display:none}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- TOP BAR -->
+  <header id="topbar">
+    <div class="brand">
+      <div class="brand-mark">
+        <svg viewBox="0 0 24 24"><path d="M3 7l9-4 9 4v10l-9 4-9-4V7z"/><path d="M12 11l9-4M12 11v10M12 11L3 7"/></svg>
+      </div>
+      <div>
+        <span class="brand-title">WAREHOUSE <span>AI</span></span>
+        <span class="brand-sub">Autonomous Fulfillment Center</span>
+      </div>
+    </div>
+    <div class="top-metrics">
+      <span class="pill" id="pSim"><i class="dot"></i><span>Status:</span><b id="vSim">RUNNING</b></span>
+      <span class="pill cyan"><span>Active Robots:</span><b id="vAct">4 / 4</b></span>
+      <span class="pill green"><span>Completed:</span><b id="vDone">0</b><span id="vPend" style="color:var(--muted)">(0 pend)</span></span>
+      <span class="pill"><span>Timer:</span><b id="vTime">T+ 00:00</b></span>
+    </div>
+    <div class="top-actions">
+      <button id="bAnalytics" title="Performance charts & event log">Analytics</button>
+      <button id="bFull" title="Full-screen warehouse mode (F)">Fullscreen</button>
+    </div>
+  </header>
+
+  <!-- MAIN 3D VIEWPORT -->
+  <main id="viewport">
+    <div id="glwrap"></div>
+    <div id="hud3d"></div>
+    <div id="loadMsg">INITIALIZING 3D WAREHOUSE ENVIRONMENT…</div>
+
+    <div id="camBar">
+      <button data-cam="iso" class="on" title="Isometric overview (1)">Isometric</button>
+      <button data-cam="top" title="Top-down view (2)">Top-Down</button>
+      <button data-cam="free" title="Free orbit camera (3)">Free</button>
+      <button data-cam="follow" title="Follow selected robot (4)">Follow</button>
+      <button data-cam="closeup" title="Close-up inspection (5)">Close-Up</button>
+      <span class="vsep"></span>
+      <button id="bLabels" class="on" title="Toggle 3D robot badges">Labels</button>
+      <button id="bPaths" class="on" title="Toggle AI path visualization">AI Paths</button>
+    </div>
+
+    <div id="topRightOverlay">
+      <button id="fsExit" title="Exit full-screen mode (F or Esc)">Exit Fullscreen (F)</button>
+    </div>
+
+    <div id="hintBar">Click a robot or shelf to inspect · Drag to orbit · Right-drag to pan · Scroll to zoom</div>
+    <div id="algoLegend">
+      <span class="lg"><i style="background:#22d3ee"></i>A* / Search</span>
+      <span class="lg"><i style="background:#a78bfa"></i>BFS Wavefront</span>
+      <span class="lg"><i style="background:#fb923c"></i>Replanning / Target</span>
+      <span class="lg"><i style="background:#fbbf24"></i>Yield Comms</span>
+    </div>
+  </main>
+
+  <!-- COMPACT SIDE PANEL -->
+  <aside id="side">
+    <div class="side-tabs">
+      <button data-tab="inspector" class="on">Inspector</button>
+      <button data-tab="fleet">Fleet & Stock</button>
+      <button data-tab="logs">Live Log</button>
+    </div>
+    <div id="sideBody"></div>
+  </aside>
+
+  <!-- BOTTOM CONTROL PANEL -->
+  <footer id="botbar">
+    <div class="bot-group">
+      <button id="bRun" class="primary">Pause</button>
+      <button id="bReset">Reset</button>
+      <div class="speed-wrap">
+        <span style="color:var(--muted);font-size:11px">Speed</span>
+        <input type="range" id="spd" min="1" max="8" value="1">
+        <b id="spv">1×</b>
+      </div>
+    </div>
+
+    <div class="bot-group">
+      <select id="alg" style="width:155px" title="Navigation / decision algorithm">
+        <option value="astar">A* Pathfinding</option>
+        <option value="bfs">BFS (Uninformed)</option>
+        <option value="qlearn">Q-Learning Policy</option>
+      </select>
+      <div class="train-chip">
+        <span>Q-Train</span>
+        <b id="tiCompact">ep 0 · ε 1.00</b>
+        <button id="bTr" class="on" style="padding:2px 7px;font-size:10px">On</button>
+        <button id="bTrR" style="padding:2px 7px;font-size:10px" title="Reset Q-table">Reset Q</button>
+      </div>
+    </div>
+
+    <div class="bot-group">
+      <button id="bAdd" title="Add autonomous robot">+ Robot</button>
+      <button id="bRem" title="Remove selected or last robot">− Robot</button>
+      <button id="bOrd" class="primary" title="Dispatch new order">+ Order</button>
+      <label style="display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--muted);cursor:pointer">
+        <input type="checkbox" id="auto" checked> Auto
+      </label>
+      <button id="bDyn" class="warn" title="Spawn temporary dynamic obstacle">⚠ Obstacle</button>
+      <button id="bToolsPop">Tools & Grid ▾</button>
+    </div>
+
+    <div id="toolsPop">
+      <div class="sec-title">Floor Editing Tools</div>
+      <div class="tool-grid" id="tools">
+        <button data-t="select" class="on">Select</button>
+        <button data-t="obstacle">Obstacle</button>
+        <button data-t="shelf">Add Shelf</button>
+        <button data-t="erase">Erase</button>
+        <button data-t="start">Set Start</button>
+      </div>
+      <div class="sec-title">Warehouse Grid Size</div>
+      <div class="env-row">
+        <span style="color:var(--muted)">W</span><input id="ew" type="number" value="22" min="12" max="34">
+        <span style="color:var(--muted)">H</span><input id="eh" type="number" value="15" min="10" max="24">
+        <button id="bEnv" class="primary" style="flex:1">Apply</button>
+      </div>
+    </div>
+  </footer>
+</div>
+
+<!-- PERFORMANCE ANALYTICS & FULL LOG MODAL -->
+<div id="anModal">
+  <div class="modal-card">
+    <div class="modal-head">
+      <div style="display:flex;align-items:center;gap:10px">
+        <b style="font-size:14px;letter-spacing:1.2px;color:var(--cyan)">PERFORMANCE EVALUATION & TELEMETRY</b>
+        <span id="tiDetail" style="color:var(--muted);font-size:11px"></span>
+      </div>
+      <button id="bCloseAn">Close</button>
+    </div>
+    <div class="modal-kpis" id="modalKpis"></div>
+    <div class="charts-grid">
+      <canvas id="c1"></canvas>
+      <canvas id="c2"></canvas>
+      <canvas id="c3"></canvas>
+      <canvas id="c4"></canvas>
+      <canvas id="c5"></canvas>
+      <div class="log-scroll" id="modalLog" style="height:160px"></div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/three@0.147.0/build/three.min.js'"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js" onerror="this.onerror=null;this.src='https://unpkg.com/three@0.147.0/examples/js/controls/OrbitControls.js'"></script>
+
+<script>
+/* ============================================================================
+ * 1. CORE AI & WAREHOUSE SIMULATION ENGINE (Preserved + Physical Anim Hooks)
+ * ========================================================================== */
+const $=id=>document.getElementById(id);
+const DIR=[[0,-1,'Up'],[1,0,'Right'],[0,1,'Down'],[-1,0,'Left']];
+const COL=['#22d3ee','#f472b6','#a3e635','#fbbf24','#a78bfa','#fb7185','#2dd4bf','#60a5fa'];
+const HU=[190,330,80,45,260,350,170,215];
+const PR=['Boxes','Tools','Books','Toys','Food','Parts'];
+const PCODES=['BOX-01','TLS-02','BOK-03','TOY-04','FOD-05','PRT-06'];
+const PCOL=['#ea580c','#0284c7','#16a34a','#9333ea','#d97706','#0d9488'];
+
+let W=22,H=15,g,shelves,robots,orders,comms,logs=[],dyn,chargers,drop,S;
+let sel=null,selShelf=null,tool='select',nid=1,nord=1,hov=null;
+let sideTab='inspector',showLabels=true,showPaths=true,camMode='iso';
+
+const T={ep:0,eps:1,rw:[],ok:[],on:true},q=new Float32Array(784*4);
+const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
+const inb=(x,y)=>x>=0&&y>=0&&x<W&&y<H;
+const shelfAt=(x,y)=>shelves.find(s=>s.x==x&&s.y==y);
+
+function msg(t,k=''){
+  logs.unshift({t:S?S.time:0,txt:t,k});
+  if(logs.length>120)logs.pop();
+}
+
+function makeShelfSlots(x,y,item){
+  // 6 deterministic package slots across 3 vertical shelf tiers
+  const slots=[];
+  for(let i=0;i<6;i++){
+    const seed=((x*31+y*17+i*13)%100)/100;
+    const tier=Math.floor(i/2), side=i%2;
+    slots.push({
+      active:true,
+      tier,side,
+      w:0.44+((seed*7)%1)*0.16,
+      h:0.34+((seed*11)%1)*0.15,
+      d:0.44+((seed*5)%1)*0.16,
+      rot:(seed-0.5)*0.14,
+      item
+    });
+  }
+  return slots;
+}
+
+function world(n){
+  g=[...Array(H)].map(()=>Array(W).fill(0));
+  shelves=[];orders=[];comms=[];dyn=[];nord=1;nid=1;selShelf=null;
+  for(let x=4;x+1<W-3;x+=4){
+    for(let y=3;y<=H-4;y++){
+      if(y==(H>>1))continue;
+      for(const xx of[x,x+1]){
+        g[y][xx]=1;
+        const item=(xx+y)%6;
+        shelves.push({x:xx,y,item,qty:6,res:0,slots:makeShelfSlots(xx,y,item)});
+      }
+    }
+  }
+  drop={x:W>>1,y:H-1};
+  chargers=[...Array(8)].map((_,i)=>({x:1+i,y:0}));
+  S={
+    time:0,done:0,canc:0,items:0,dt:[],trips:[],coll:0,dist:0,drain:0,pts:[],
+    next:1.2,acc:0,alg:S?S.alg:'astar',run:S?S.run:true,spd:S?S.spd:1,
+    a2:{astar:{t:0,s:0,n:0,p:0},bfs:{t:0,s:0,n:0,p:0},qlearn:{t:0,s:0,n:0,p:0}}
+  };
+  robots=[];
+  for(let i=0;i<n;i++)addRobot();
+  if(robots.length&&!sel)sel=robots[0];
+  msg('Warehouse generated '+W+'×'+H+' with '+shelves.length+' racks','g');
+  if(typeof rebuildWarehouse3D==='function')rebuildWarehouse3D();
+}
+
+function addRobot(){
+  if(robots.length>=8)return;
+  const used=new Set(robots.map(r=>r.home.x+','+r.home.y));
+  let h=chargers.find(c=>!used.has(c.x+','+c.y));
+  if(!h){for(let x=1;x<W;x++)if(!robots.some(r=>r.x==x&&r.y==1)){h={x,y:1};break}}
+  if(!h)return;
+  const r={
+    id:nid++,x:h.x,y:h.y,tx:h.x,ty:h.y,t:1,home:{x:h.x,y:h.y},
+    st:'Idle',path:[],goal:null,task:null,carry:null,
+    bat:68+Math.random()*32,wait:0,trail:[],hist:[],dec:null,viz:null,
+    rc:0,busy:0,vc:{},fb:0,trip:0,pick:0,pickTotal:1.35,pickSlot:null,
+    unload:0,unloadTotal:0.9,
+    alg:'astar',
+    blockedInfo:null,pendingBlock:null,pendingReroute:false,lastPlanFailReason:null,
+    rerouteTimer:0,retryTimer:0,resumeStatus:'Moving',
+    // 3D physical animation state
+    yaw:0,targetYaw:0,wheelSpin:0,lidarAngle:Math.random()*Math.PI*2,
+    liftHeight:0,armReach:0,gripperOpen:0.5
+  };
+  robots.push(r);
+  msg('Robot R'+r.id+' online at dock ('+h.x+','+h.y+')','g');
+  if(typeof syncRobots3D==='function')syncRobots3D();
+}
+
+function access(s){
+  for(const d of DIR){
+    const x=s.x+d[0],y=s.y+d[1];
+    if(inb(x,y)&&!g[y][x])return{x,y};
+  }
+  return null;
+}
+
+function search(sx,sy,gx,gy,alg,bl){
+  const n=W*H,gs=new Float32Array(n).fill(1e9),cf=new Int32Array(n).fill(-1),cl=new Uint8Array(n),vis=[];
+  const s=sy*W+sx,t=gy*W+gx;
+  gs[s]=0;
+  const open=[[s,0]];
+  while(open.length){
+    let bi=0;
+    for(let i=1;i<open.length;i++)if(open[i][1]<open[bi][1])bi=i;
+    const c=open.splice(bi,1)[0][0];
+    if(cl[c])continue;
+    cl[c]=1;vis.push(c);
+    if(c==t)break;
+    const cx=c%W,cy=(c/W)|0;
+    for(const d of DIR){
+      const nx=cx+d[0],ny=cy+d[1];
+      if(!inb(nx,ny)||g[ny][nx])continue;
+      const ni=ny*W+nx;
+      if(cl[ni]||(bl&&bl.has(ni)&&ni!=t))continue;
+      const ng=gs[c]+1;
+      if(ng<gs[ni]){
+        gs[ni]=ng;cf[ni]=c;
+        open.push([ni,ng+(alg=='astar'?Math.abs(nx-gx)+Math.abs(ny-gy):0)]);
+      }
+    }
+  }
+  if(!cl[t])return null;
+  const path=[];
+  for(let c=t;c!=s;c=cf[c])path.unshift([c%W,(c/W)|0]);
+  return{path,vis};
+}
+
+function findBestAccessAndRoute(sx,sy,shelf,alg,bl){
+  const adj=[];
+  for(const d of DIR){
+    const x=shelf.x+d[0],y=shelf.y+d[1];
+    if(inb(x,y)&&!g[y][x]&&!(bl&&bl.has(y*W+x)))adj.push({x,y});
+  }
+  if(!adj.length){
+    return{
+      ok:false,status:'NO PATH FOUND',
+      reason:`Target shelf (${shelf.x}, ${shelf.y}) has all adjacent access cells blocked by obstacles or walls.`
+    };
+  }
+  let best=null,sawShelfRoute=false;
+  for(const a of adj){
+    const toShelf=search(sx,sy,a.x,a.y,alg,bl);
+    if(!toShelf)continue;
+    sawShelfRoute=true;
+    const toDrop=search(a.x,a.y,drop.x,drop.y,alg);
+    if(!toDrop)continue;
+    const cost=toShelf.path.length+toDrop.path.length;
+    if(!best||cost<best.cost)best={ok:true,access:a,toShelf,toDrop,cost};
+  }
+  if(best)return best;
+  if(!sawShelfRoute){
+    return{
+      ok:false,status:'NO PATH FOUND',
+      reason:`All routes from robot (${sx}, ${sy}) to target package (${shelf.x}, ${shelf.y}) are blocked.`
+    };
+  }
+  return{
+    ok:false,status:'NO PATH FOUND',
+    reason:`All routes from target package (${shelf.x}, ${shelf.y}) to packing station (${drop.x}, ${drop.y}) are blocked.`
+  };
+}
+
+function validatePathSteps(sx,sy,path,goal){
+  if(!Array.isArray(path)||!goal)return false;
+  let cx=sx,cy=sy;
+  for(const step of path){
+    if(!step||step.length<2)return false;
+    const[nx,ny]=step;
+    if(!inb(nx,ny)||g[ny][nx])return false;
+    if(Math.abs(nx-cx)+Math.abs(ny-cy)!=1)return false;
+    cx=nx;cy=ny;
+  }
+  return cx==goal.x&&cy==goal.y;
+}
+
+function validateGoalRoute(r,goal,alg,fromX=r.x,fromY=r.y,bl=null){
+  if(!goal)return{ok:false,status:'NO PATH FOUND',reason:'No target destination specified.'};
+  if(goal.kind=='shelf'&&r.task){
+    return findBestAccessAndRoute(fromX,fromY,r.task.shelf,alg,bl);
+  }
+  if(!inb(goal.x,goal.y)||g[goal.y][goal.x]){
+    return{
+      ok:false,status:'NO PATH FOUND',
+      reason:`Destination cell (${goal.x}, ${goal.y}) is occupied by an obstacle or wall.`
+    };
+  }
+  const route=search(fromX,fromY,goal.x,goal.y,alg,bl);
+  if(!route){
+    const label=goal.kind=='drop'?'packing station':'destination';
+    return{
+      ok:false,status:'NO PATH FOUND',
+      reason:`All routes from (${fromX}, ${fromY}) to ${label} (${goal.x}, ${goal.y}) are blocked.`
+    };
+  }
+  return{ok:true,route};
+}
+
+function recalculateRobotRoute(r,fromX=r.x,fromY=r.y,bl=null){
+  const alg=S.alg=='bfs'?'bfs':'astar';
+  let targetGoal=r.goal;
+  if(r.carry!=null)targetGoal=Object.assign({kind:'drop'},drop);
+  else if(r.task)targetGoal={x:r.task.shelf.x,y:r.task.shelf.y,kind:'shelf'};
+  const val=validateGoalRoute(r,targetGoal,alg,fromX,fromY,bl);
+  if(!val.ok)return{ok:false,reason:val.reason};
+  const resolvedGoal=targetGoal.kind=='shelf'?Object.assign({kind:'shelf'},val.access):targetGoal;
+  const res=targetGoal.kind=='shelf'?val.toShelf:val.route;
+  if(!validatePathSteps(fromX,fromY,res.path,resolvedGoal)){
+    return{ok:false,reason:'Calculated path failed validation checks.'};
+  }
+  return{ok:true,goal:resolvedGoal,path:res.path.slice(),vis:res.vis,alg};
+}
+
+function startReroute(r,calc,why){
+  r.goal=calc.goal;
+  r.path=calc.path;
+  r.blockedInfo=null;
+  r.pendingBlock=null;
+  r.pendingReroute=false;
+  r.lastPlanFailReason=null;
+  r.retryTimer=0;
+  r.rc=S.time+3;
+  r.fb=0;r.vc={};r.wait=0;
+  if(r.task)r.task.blocked=false;
+  r.resumeStatus=(r.carry!=null||(r.goal&&r.goal.kind=='home'))?'Returning':'Moving';
+  r.st='Rerouting';
+  r.rerouteTimer=0.22;
+  const a=S.a2[calc.alg];a.n+=calc.vis.length;a.p++;
+  r.viz={vis:calc.vis.map(i=>[i%W,(i/W)|0]),t0:performance.now(),alg:calc.alg};
+  dec(r,'REROUTING',why||`${calc.alg=='astar'?'A*':'BFS'} found valid alternative path (${calc.path.length} steps)`);
+  msg(`R${r.id} REROUTING → valid alternative path (${calc.path.length} steps)`,'w');
+}
+
+function blockRobot(r,reason,destOverride){
+  const wasBlocked=r.st=='Delivery Impossible'&&r.blockedInfo&&r.blockedInfo.reason==reason;
+  r.st='Delivery Impossible';
+  r.path=[];
+  r.wait=0;
+  r.pendingBlock=null;
+  r.pendingReroute=false;
+  r.rerouteTimer=0;
+  r.retryTimer=1.0;
+  if(r.t>=1){r.tx=r.x;r.ty=r.y;r.t=1}
+  if(r.task)r.task.blocked=true;
+  const pkgCoord=r.task?`(${r.task.shelf.x}, ${r.task.shelf.y})`:'—';
+  const pkgName=r.task?`${PR[r.task.shelf.item]} (${PCODES[r.task.shelf.item]})`:(r.carry!=null?PR[r.carry]:'None');
+  const dst=destOverride||(r.carry!=null?drop:r.goal);
+  const dstCoord=dst?`(${dst.x}, ${dst.y})`:'—';
+  const finalReason=reason||'No valid path available. All possible routes to the destination are blocked.';
+  r.blockedInfo={
+    title:'DELIVERY IMPOSSIBLE',
+    message:'No valid path available. All possible routes to the destination are blocked.',
+    robotId:'R'+String(r.id).padStart(2,'0'),
+    pos:`(${r.x}, ${r.y})`,
+    pkgCoord,
+    pkgName,
+    destCoord:dstCoord,
+    reason:finalReason,
+    time:S.time
+  };
+  dec(r,'DELIVERY IMPOSSIBLE',finalReason);
+  if(!wasBlocked){
+    msg(`DELIVERY IMPOSSIBLE — R${r.id} at (${r.x},${r.y}) | Pkg ${pkgCoord} | Dest ${dstCoord}: ${finalReason}`,'e');
+  }
+}
+
+function plan(r,rc,bl){
+  const G=r.goal;
+  if(!G){r.path=[];return false}
+  const calc=recalculateRobotRoute(r,r.x,r.y,bl);
+  if(!calc.ok){
+    r.path=[];
+    r.lastPlanFailReason=calc.reason;
+    return false;
+  }
+  r.goal=calc.goal;
+  r.lastPlanFailReason=null;
+  r.path=calc.path;
+  if(rc)r.rc=S.time+3;
+  const a=S.a2[calc.alg];a.n+=calc.vis.length;a.p++;
+  r.viz={vis:calc.vis.map(i=>[i%W,(i/W)|0]),t0:performance.now(),alg:calc.alg};
+  msg(`R${r.id} ${calc.alg=='astar'?'A*':'BFS'} ${rc?'RECALC ':''}path ${calc.path.length} steps, ${calc.vis.length} nodes explored`,rc?'w':'');
+  return true;
+}
+
+function dec(r,a,why){
+  const s=a+': '+why;
+  r.dec={a,why};
+  if(r.hl!=s){
+    r.hl=s;
+    r.hist.unshift(`[${S.time.toFixed(0)}s] ${s}`);
+    if(r.hist.length>12)r.hist.pop();
+  }
+}
+
+const occ=(r,x,y)=>robots.find(o=>o!=r&&((o.x==x&&o.y==y)||(o.tx==x&&o.ty==y)));
+
+function go(r,t,k,st,why){
+  const checkAlg=S.alg=='bfs'?'bfs':'astar';
+  const candidateGoal={x:t.x,y:t.y,kind:k};
+  const val=validateGoalRoute(r,candidateGoal,checkAlg);
+  if(!val.ok){
+    r.goal=candidateGoal;
+    blockRobot(r,val.reason,k=='drop'?drop:(r.task?drop:t));
+    return false;
+  }
+  r.goal=k=='shelf'?Object.assign({kind:'shelf'},val.access):candidateGoal;
+  r.st=st;r.path=[];r.fb=0;r.vc={};r.wait=0;
+  r.blockedInfo=null;r.pendingBlock=null;r.pendingReroute=false;r.lastPlanFailReason=null;
+  r.rerouteTimer=0;r.retryTimer=0;
+  if(r.task)r.task.blocked=false;
+  if(k=='shelf')r.trip=0;
+  dec(r,'Plan',why);
+  if(S.alg!='qlearn'){
+    const res=k=='shelf'?val.toShelf:val.route;
+    if(!validatePathSteps(r.x,r.y,res.path,r.goal)){
+      blockRobot(r,'Calculated path failed validation.',k=='drop'?drop:(r.task?drop:t));
+      return false;
+    }
+    r.path=res.path.slice();
+    const a=S.a2[checkAlg];a.n+=res.vis.length;a.p++;
+    r.viz={vis:res.vis.map(i=>[i%W,(i/W)|0]),t0:performance.now(),alg:checkAlg};
+    msg(`R${r.id} ${checkAlg=='astar'?'A*':'BFS'} path ${r.path.length} steps, ${res.vis.length} nodes explored`);
+  }
+  return true;
+}
+
+function sIdx(x,y,gx,gy){
+  const dx=Math.max(-3,Math.min(3,gx-x))+3,dy=Math.max(-3,Math.min(3,gy-y))+3;
+  let b=0;
+  for(let i=0;i<4;i++){
+    const nx=x+DIR[i][0],ny=y+DIR[i][1];
+    if(!inb(nx,ny)||g[ny][nx])b|=1<<i;
+  }
+  return(dx*7+dy)*16+b;
+}
+
+function fcell(){
+  for(;;){
+    const x=(Math.random()*W)|0,y=(Math.random()*H)|0;
+    if(!g[y][x])return[x,y];
+  }
+}
+
+function trainEp(){
+  let[x,y]=fcell(),[gx,gy]=fcell(),R=0,ok=0;
+  for(let i=0;i<70;i++){
+    const s=sIdx(x,y,gx,gy)*4;
+    let a=0;
+    if(Math.random()<T.eps)a=(Math.random()*4)|0;
+    else for(let k=1;k<4;k++)if(q[s+k]>q[s+a])a=k;
+    const nx=x+DIR[a][0],ny=y+DIR[a][1];
+    let rw;
+    if(!inb(nx,ny)||g[ny][nx])rw=-5;
+    else{
+      rw=Math.abs(nx-gx)+Math.abs(ny-gy)<Math.abs(x-gx)+Math.abs(y-gy)?0.5:-1.5;
+      x=nx;y=ny;
+    }
+    const done=x==gx&&y==gy;
+    if(done){rw+=30;ok=1}
+    const s2=sIdx(x,y,gx,gy)*4,mx=done?0:Math.max(q[s2],q[s2+1],q[s2+2],q[s2+3]);
+    q[s+a]+=0.2*(rw+0.95*mx-q[s+a]);
+    R+=rw;
+    if(done)break;
+  }
+  T.ep++;T.eps=Math.max(0.05,T.eps*0.995);T.rw.push(R);T.ok.push(ok);
+  if(T.ep==600)msg('Q-Learning reached 600 episodes – policy usable','g');
+}
+
+function qMove(r){
+  const s=sIdx(r.x,r.y,r.goal.x,r.goal.y)*4;
+  let best=-1,bv=-1e9;
+  for(let a=0;a<4;a++){
+    const nx=r.x+DIR[a][0],ny=r.y+DIR[a][1];
+    if(!inb(nx,ny)||g[ny][nx]||occ(r,nx,ny))continue;
+    if(q[s+a]>bv){bv=q[s+a];best=a}
+  }
+  return best;
+}
+
+function mv(r,nx,ny,why){
+  if(!inb(nx,ny)||g[ny][nx]){
+    r.path=[];r.tx=r.x;r.ty=r.y;r.t=1;
+    return false;
+  }
+  const dx=nx-r.x,dy=ny-r.y;
+  const a=DIR.findIndex(d=>d[0]==dx&&d[1]==dy);
+  if(a<0){r.path=[];return false}
+  r.tx=nx;r.ty=ny;r.t=0;r.wait=0;r.trip++;S.dist++;
+  r.targetYaw=Math.atan2(dx,dy);
+  r.bat=Math.max(0,r.bat-0.4);S.drain+=0.4;
+  dec(r,'Move '+DIR[a][2],why);
+  return true;
+}
+
+function arrive(r){
+  const k=r.goal.kind;
+  if(k=='shelf'){
+    r.st='Picking';
+    r.pickTotal=1.45;
+    r.pick=r.pickTotal;
+    const sh=r.task.shelf;
+    // Choose highest active slot on shelf to animate picking
+    let slotIdx=sh.slots.length-1;
+    while(slotIdx>0&&!sh.slots[slotIdx].active)slotIdx--;
+    r.pickSlot=slotIdx;
+    r.targetYaw=Math.atan2(sh.x-r.x,sh.y-r.y);
+    dec(r,'Pick','At shelf ('+sh.x+','+sh.y+') – extracting '+PR[sh.item]);
+  }else if(k=='drop'){
+    r.st='Unloading';
+    r.unloadTotal=0.95;
+    r.unload=r.unloadTotal;
+    r.targetYaw=0; // Face south (+Z) into packing conveyor
+    dec(r,'Unload','At Packing Bay – transferring '+PR[r.carry]+' to conveyor');
+  }else{
+    r.goal=null;
+    r.st=r.bat<95?'Charging':'Idle';
+    r.targetYaw=Math.PI; // Face north (-Z) into charging dock
+  }
+}
+
+function advance(r,dt){
+  if(r.st=='Delivery Impossible'||r.st=='Rerouting')return;
+  const G=r.goal;
+  if(!G){r.st='Idle';return}
+  if(r.x==G.x&&r.y==G.y)return arrive(r);
+  let nx,ny,why;
+  if(S.alg=='qlearn'&&!r.fb){
+    const a=qMove(r);
+    if(a<0){
+      const calc=recalculateRobotRoute(r,r.x,r.y);
+      if(!calc.ok)return blockRobot(r,calc.reason);
+      if(!occ(r,r.x,r.y)){
+        r.fb=1;
+        return startReroute(r,calc,'Q-policy blocked locally → rerouting via A*');
+      }
+      r.wait+=dt;
+      return dec(r,'Wait','No free action – waiting');
+    }
+    nx=r.x+DIR[a][0];ny=r.y+DIR[a][1];
+    const k=ny*W+nx;
+    r.vc[k]=(r.vc[k]||0)+1;
+    if(r.vc[k]>3){
+      r.fb=1;nx=undefined;
+      msg(`R${r.id}: Q-policy looping → A* fallback`,'w');
+    }else{
+      why='Learned Q-policy best action (Q='+q[sIdx(r.x,r.y,G.x,G.y)*4+a].toFixed(1)+')';
+    }
+  }
+  if(nx===undefined){
+    if(!r.path.length){
+      const calc=recalculateRobotRoute(r,r.x,r.y);
+      if(!calc.ok)return blockRobot(r,calc.reason);
+      return startReroute(r,calc);
+    }
+    [nx,ny]=r.path[0];
+    if(Math.abs(nx-r.x)+Math.abs(ny-r.y)!=1){
+      r.path=[];
+      const calc=recalculateRobotRoute(r,r.x,r.y);
+      if(!calc.ok)return blockRobot(r,calc.reason);
+      return startReroute(r,calc,'Path index reset – rerouting from current position');
+    }
+    if(!inb(nx,ny)||g[ny][nx]){
+      // Immediately stop, invalidate old path, and recalculate from current position
+      r.tx=r.x;r.ty=r.y;r.t=1;
+      r.path=[];
+      const calc=recalculateRobotRoute(r,r.x,r.y);
+      if(calc.ok){
+        return startReroute(r,calc,`Obstacle at (${nx},${ny}) – recalculated valid alternative route`);
+      }
+      return blockRobot(r,calc.reason);
+    }
+    why=S.alg=='bfs'?'Next node on BFS shortest path':'Next A* node – reduces distance to target';
+  }
+  const o=occ(r,nx,ny);
+  if(o){
+    r.wait+=dt;
+    dec(r,'Wait',`(${nx},${ny}) held by R${o.id} – yielding`);
+    if(!r.yl||S.time-r.yl>2){
+      r.yl=S.time;
+      comms.push({a:r.id,b:o.id,t:S.time,m:`yield at (${nx},${ny})`});
+      if(comms.length>40)comms.shift();
+    }
+    if(r.wait>1.5&&(r.id>o.id||r.wait>4)){
+      const bl=new Set(robots.filter(z=>z!=r).map(z=>z.y*W+z.x));
+      const calc=recalculateRobotRoute(r,r.x,r.y,bl);
+      if(calc.ok){
+        return startReroute(r,calc,`Rerouting around R${o.id}`);
+      }else if(r.wait>3){
+        const op=DIR.map(d=>[r.x+d[0],r.y+d[1]]).filter(([x,y])=>inb(x,y)&&!g[y][x]&&!occ(r,x,y));
+        if(op.length){
+          const[sx,sy]=op[(Math.random()*op.length)|0];
+          r.path=[];mv(r,sx,sy,'Sidestep to break deadlock with R'+o.id);
+          msg(`R${r.id} sidestep (deadlock w/ R${o.id})`,'w');
+        }
+      }
+    }
+    return;
+  }
+  if(r.path.length&&r.path[0][0]==nx&&r.path[0][1]==ny)r.path.shift();
+  else r.path=[];
+  mv(r,nx,ny,why);
+}
+
+function idle(r){
+  const home=r.x==r.home.x&&r.y==r.home.y;
+  if(r.bat<25&&!home)return go(r,r.home,'home','Returning','Low battery – going to charger');
+  if(home&&r.bat<60){r.st='Charging';r.targetYaw=Math.PI;msg(`R${r.id} charging (${r.bat.toFixed(0)}%)`);return}
+  const av=orders.filter(o=>!o.done&&!o.robot);
+  if(av.length){
+    const d=o=>Math.abs(o.shelf.x-r.x)+Math.abs(o.shelf.y-r.y);
+    av.sort((a,b)=>d(a)-d(b));
+    const checkAlg=S.alg=='bfs'?'bfs':'astar';
+    let firstFail=null;
+    for(const o of av){
+      const sh=o.shelf;
+      const val=findBestAccessAndRoute(r.x,r.y,sh,checkAlg);
+      if(val.ok){
+        o.robot=r;o.blocked=false;r.task=o;r.alg=S.alg;
+        go(r,val.access,'shelf','Moving',`Order #${o.id}: ${PR[sh.item]} @ (${sh.x},${sh.y}) – nearest-task allocation`);
+        msg(`R${r.id} assigned order #${o.id} (${PR[sh.item]})`);
+        return;
+      }
+      if(!firstFail)firstFail={o,reason:val.reason};
+    }
+    if(firstFail){
+      const o=firstFail.o,sh=o.shelf;
+      o.robot=r;o.blocked=true;r.task=o;r.alg=S.alg;
+      r.goal={x:sh.x,y:sh.y,kind:'shelf'};
+      blockRobot(r,firstFail.reason,drop);
+      return;
+    }
+  }
+  if(!home)return go(r,r.home,'home','Returning','No tasks – returning to base');
+  r.targetYaw=Math.PI;
+  dec(r,'Idle','Waiting for tasks');
+}
+
+function update(r,dt){
+  if(r.st!='Idle'&&r.st!='Charging'&&r.st!='Delivery Impossible')r.busy+=dt;
+  if(r.t<1){
+    const spd=r.bat<15?1.8:3.2;
+    r.t+=dt*spd;
+    r.wheelSpin+=dt*spd*7.5;
+    if(r.t<1)return;
+    r.t=1;r.x=r.tx;r.y=r.ty;
+    r.trail.push([r.x,r.y]);
+    if(r.trail.length>50)r.trail.shift();
+    if(r.pendingBlock){
+      blockRobot(r,r.pendingBlock);
+      return;
+    }
+    if(r.pendingReroute){
+      r.pendingReroute=false;
+      const calc=recalculateRobotRoute(r,r.x,r.y);
+      if(calc.ok)startReroute(r,calc,'Obstacle encountered – recalculated valid route');
+      else blockRobot(r,calc.reason);
+      return;
+    }
+  }
+  if(r.st=='Delivery Impossible'){
+    // Throttled periodic retry (1.0s interval) to detect reopened paths without per-frame loops
+    r.retryTimer-=dt;
+    if(r.retryTimer<=0){
+      r.retryTimer=1.0;
+      const calc=recalculateRobotRoute(r,r.x,r.y);
+      if(calc.ok){
+        startReroute(r,calc,'Blocked route became available – resuming delivery');
+      }
+    }
+    return;
+  }
+  if(r.st=='Rerouting'){
+    r.rerouteTimer-=dt;
+    if(r.rerouteTimer<=0){
+      r.st=r.resumeStatus||((r.carry!=null||(r.goal&&r.goal.kind=='home'))?'Returning':'Moving');
+      advance(r,dt);
+    }
+    return;
+  }
+  if(r.st=='Picking'){
+    r.pick-=dt;
+    // Transfer box visibly at mid-pickup so it rides back onto the deck!
+    if(r.pick<=r.pickTotal*0.48&&r.carry==null){
+      const s=r.task.shelf;
+      s.qty--;s.res--;S.items++;
+      r.carry=s.item;
+      if(r.pickSlot!=null&&s.slots[r.pickSlot])s.slots[r.pickSlot].active=false;
+      if(typeof refreshShelfPackages3D==='function')refreshShelfPackages3D(s);
+    }
+    if(r.pick<=0){
+      const s=r.task.shelf;
+      msg(`R${r.id} picked ${PR[s.item]} (stock ${s.qty})`);
+      go(r,drop,'drop','Returning','Carrying '+PR[s.item]+' to packing station');
+    }
+    return;
+  }
+  if(r.st=='Unloading'){
+    r.unload-=dt;
+    if(r.unload<=0){
+      const o=r.task;
+      if(typeof spawnConveyorPackage3D==='function')spawnConveyorPackage3D(r.carry);
+      o.done=1;o.blocked=false;S.done++;S.dt.push(S.time-o.t0);S.trips.push(r.trip);
+      const a=S.a2[r.alg];a.t++;a.s+=r.trip;
+      msg(`R${r.id} delivered order #${o.id} (${r.trip} steps)`,'g');
+      r.task=null;r.carry=null;r.goal=null;r.st='Idle';
+    }
+    return;
+  }
+  if(r.st=='Charging'){
+    r.bat=Math.min(100,r.bat+dt*9);
+    if(r.bat>=95){r.st='Idle';msg(`R${r.id} fully charged`,'g')}
+    return;
+  }
+  if(r.st=='Idle')return idle(r);
+  advance(r,dt);
+}
+
+function newOrder(preferShelf=null){
+  let s=preferShelf;
+  if(!s){
+    const c=shelves.filter(sh=>sh.qty-sh.res>0);
+    if(!c.length)return;
+    s=c[(Math.random()*c.length)|0];
+  }else if(s.qty-s.res<=0)return;
+  s.res++;
+  orders.push({id:nord++,shelf:s,t0:S.time,robot:null,done:0,blocked:false});
+  msg(`Order #${nord-1}: ${PR[s.item]} @ (${s.x},${s.y})`);
+}
+
+function recheckRoutes(){
+  robots.forEach(r=>{
+    if(r.st=='Moving'||r.st=='Returning'||r.st=='Rerouting'){
+      const sx=r.t<1?r.tx:r.x,sy=r.t<1?r.ty:r.y;
+      const calc=recalculateRobotRoute(r,sx,sy);
+      if(!calc.ok){
+        r.path=[];
+        if(r.t>=1)blockRobot(r,calc.reason);
+        else{r.pendingBlock=calc.reason;r.pendingReroute=false}
+        return;
+      }
+      // Check if current path is still completely valid and leads to a reachable goal
+      const pathStillValid=S.alg!='qlearn'&&(r.path.length>0||(sx==r.goal.x&&sy==r.goal.y))&&validatePathSteps(sx,sy,r.path,r.goal);
+      if(pathStillValid){
+        r.pendingBlock=null;r.pendingReroute=false;
+        return;
+      }
+      // Current path was invalidated by obstacle or mode change -> reroute cleanly
+      r.path=[];r.fb=0;r.vc={};
+      if(r.t>=1){
+        startReroute(r,calc,'Obstacle detected on path – recalculated alternative route');
+      }else{
+        r.pendingBlock=null;
+        r.pendingReroute=true;
+      }
+    }else if(r.st=='Delivery Impossible'){
+      const calc=recalculateRobotRoute(r,r.x,r.y);
+      if(calc.ok){
+        startReroute(r,calc,'Obstacle cleared – route recalculated, resuming delivery');
+      }else if(r.blockedInfo){
+        r.blockedInfo.reason=calc.reason;
+        r.retryTimer=1.0;
+        dec(r,'DELIVERY IMPOSSIBLE',calc.reason);
+      }
+    }
+  });
+}
+
+function tick(dt){
+  S.time+=dt;S.next-=dt;
+  let dynChanged=false;
+  dyn=dyn.filter(d=>{
+    if(S.time>d.exp){
+      g[d.y][d.x]=0;dynChanged=true;
+      msg(`Dynamic obstacle cleared at (${d.x},${d.y})`,'g');
+      return false;
+    }
+    return true;
+  });
+  if(dynChanged){
+    if(typeof syncObstacles3D==='function')syncObstacles3D();
+    recheckRoutes();
+  }
+  if($('auto').checked&&S.next<=0){
+    if(orders.filter(o=>!o.done).length<robots.length+2)newOrder();
+    S.next=2.8+Math.random()*2.5;
+  }
+  robots.forEach(r=>update(r,dt));
+  for(let i=0;i<robots.length;i++)for(let j=i+1;j<robots.length;j++){
+    const a=robots[i],b=robots[j];
+    if(a.x==b.x&&a.y==b.y&&a.t>=1&&b.t>=1&&(!a.cz||S.time-a.cz>3)){
+      a.cz=S.time;S.coll++;
+      msg(`COLLISION R${a.id}/R${b.id} at (${a.x},${a.y})`,'e');
+    }
+  }
+  if((S.acc+=dt)>=2){S.acc=0;S.pts.push(S.done);if(S.pts.length>150)S.pts.shift()}
+}
+
+const free2=(x,y)=>!(drop.x==x&&drop.y==y)&&!chargers.some(c=>c.x==x&&c.y==y)&&!robots.some(r=>(r.x==x&&r.y==y)||(r.tx==x&&r.ty==y));
+
+function inval(){
+  msg('Environment changed → validating routes','w');
+  recheckRoutes();
+}
+
+function rmShelf(s){
+  orders.filter(o=>o.shelf==s&&!o.done).forEach(o=>{
+    o.done=2;o.blocked=false;S.canc++;
+    const r=o.robot;
+    if(r){r.task=null;r.path=[];r.goal=null;r.st='Idle';r.carry=null;r.blockedInfo=null;r.pendingBlock=null;r.pendingReroute=false;r.rerouteTimer=0;r.retryTimer=0}
+  });
+  shelves.splice(shelves.indexOf(s),1);
+  if(selShelf==s)selShelf=null;
+  g[s.y][s.x]=0;
+}
+
+function edit(x,y){
+  if(tool=='obstacle'){
+    if(g[y][x]==2)g[y][x]=0;
+    else if(!g[y][x]&&free2(x,y))g[y][x]=2;
+    else return;
+    inval();if(typeof syncObstacles3D==='function')syncObstacles3D();
+  }else if(tool=='shelf'){
+    if(!g[y][x]&&free2(x,y)){
+      g[y][x]=1;
+      const item=(Math.random()*6)|0;
+      const sh={x,y,item,qty:6,res:0,slots:makeShelfSlots(x,y,item)};
+      shelves.push(sh);
+      msg(`Shelf added at (${x},${y})`,'g');
+      inval();if(typeof rebuildShelves3D==='function')rebuildShelves3D();
+    }
+  }else if(tool=='erase'){
+    const s=shelfAt(x,y);
+    if(s){
+      rmShelf(s);inval();
+      if(typeof rebuildShelves3D==='function')rebuildShelves3D();
+    }else if(g[y][x]>=2){
+      g[y][x]=0;dyn=dyn.filter(d=>d.x!=x||d.y!=y);
+      inval();if(typeof syncObstacles3D==='function')syncObstacles3D();
+    }
+  }else if(tool=='start'&&sel&&sel.st=='Idle'&&!g[y][x]&&free2(x,y)){
+    Object.assign(sel,{x,y,tx:x,ty:y,t:1,trail:[],home:{x,y}});
+    msg(`R${sel.id} start moved to (${x},${y})`);
+  }
+}
+
+function addDyn(){
+  let c=null;
+  const r=robots.find(r=>r.path.length>3);
+  if(r&&free2(r.path[2][0],r.path[2][1]))c=r.path[2];
+  for(let i=0;!c&&i<60;i++){
+    const x=1+((Math.random()*(W-2))|0),y=2+((Math.random()*(H-4))|0);
+    if(!g[y][x]&&free2(x,y))c=[x,y];
+  }
+  if(c){
+    g[c[1]][c[0]]=3;
+    dyn.push({x:c[0],y:c[1],exp:S.time+16});
+    msg(`⚠ Dynamic obstacle at (${c[0]},${c[1]})`,'w');
+    inval();
+    if(typeof syncObstacles3D==='function')syncObstacles3D();
+  }
+}
+
+function rmRobot(r){
+  if(!r)return;
+  if(r.task){
+    if(r.carry!=null){r.task.done=2;S.canc++}
+    else{r.task.robot=null}
+  }
+  robots.splice(robots.indexOf(r),1);
+  if(sel==r)sel=robots[0]||null;
+  msg(`R${r.id} removed`,'w');
+  if(typeof syncRobots3D==='function')syncRobots3D();
+}
+
+/* ============================================================================
+ * 2. THREE.JS 3D WAREHOUSE ENGINE, PROCEDURAL PBR TEXTURES & ASSET MODELS
+ * ========================================================================== */
+const CELL=2.0;
+const pos=r=>[r.x+(r.tx-r.x)*r.t,r.y+(r.ty-r.y)*r.t];
+const g2w=(gx,gy)=>[(gx-W/2+0.5)*CELL,(gy-H/2+0.5)*CELL];
+const w2g=(wx,wz)=>[Math.floor(wx/CELL+W/2),Math.floor(wz/CELL+H/2)];
+
+let renderer,scene,camera,controls;
+let warehouseGroup,shelvesGroup,obstaclesGroup,robotsGroup,aiGroup,conveyorGroup;
+let roofGroup,hoverTileMesh,targetReticleGroup;
+let robotVisuals=new Map(),shelfVisuals=new Map(),conveyorBoxes=[];
+let pathGroup,vizTilePool=[],vizIdx=0,commGroup,qGizmoGroup;
+let camLerp=null,prevFollowPos=null;
+let sharedBoxMats=[],sharedGeos={},sharedMats={};
+let scannerLight=null,scannerLaserMesh=null;
+
+function initThree(){
+  const wrap=$('glwrap');
+  renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+  renderer.setSize(wrap.clientWidth,wrap.clientHeight);
+  renderer.shadowMap.enabled=true;
+  renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  renderer.outputEncoding=THREE.sRGBEncoding;
+  renderer.toneMapping=THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure=1.18;
+  wrap.appendChild(renderer.domElement);
+
+  scene=new THREE.Scene();
+  scene.background=new THREE.Color('#070d18');
+  scene.fog=new THREE.FogExp2('#070d18',0.0085);
+
+  camera=new THREE.PerspectiveCamera(44,wrap.clientWidth/wrap.clientHeight,0.2,260);
+  controls=new THREE.OrbitControls(camera,renderer.domElement);
+  controls.enableDamping=true;
+  controls.dampingFactor=0.075;
+  controls.maxPolarAngle=Math.PI*0.485;
+  controls.minDistance=2.6;
+  controls.maxDistance=95;
+
+  buildEnvironmentMap();
+  buildLighting();
+  buildSharedAssets();
+
+  warehouseGroup=new THREE.Group();scene.add(warehouseGroup);
+  shelvesGroup=new THREE.Group();scene.add(shelvesGroup);
+  obstaclesGroup=new THREE.Group();scene.add(obstaclesGroup);
+  robotsGroup=new THREE.Group();scene.add(robotsGroup);
+  conveyorGroup=new THREE.Group();scene.add(conveyorGroup);
+  aiGroup=new THREE.Group();scene.add(aiGroup);
+  pathGroup=new THREE.Group();aiGroup.add(pathGroup);
+  commGroup=new THREE.Group();aiGroup.add(commGroup);
+  qGizmoGroup=new THREE.Group();aiGroup.add(qGizmoGroup);
+
+  // Hovered floor tile cursor
+  hoverTileMesh=new THREE.Mesh(
+    new THREE.PlaneGeometry(CELL*0.94,CELL*0.94),
+    new THREE.MeshBasicMaterial({color:0x22d3ee,transparent:true,opacity:0.28,side:THREE.DoubleSide,depthWrite:false})
+  );
+  hoverTileMesh.rotation.x=-Math.PI/2;
+  hoverTileMesh.position.y=0.025;
+  hoverTileMesh.visible=false;
+  scene.add(hoverTileMesh);
+
+  // Target package highlight reticle
+  targetReticleGroup=new THREE.Group();
+  const ringMat=new THREE.MeshBasicMaterial({color:0xfb923c,transparent:true,opacity:0.85,side:THREE.DoubleSide});
+  const ring=new THREE.Mesh(new THREE.RingGeometry(0.42,0.52,32),ringMat);
+  ring.rotation.x=-Math.PI/2;
+  targetReticleGroup.add(ring);
+  targetReticleGroup.visible=false;
+  scene.add(targetReticleGroup);
+
+  setupPointerEvents();
+  rebuildWarehouse3D();
+  setCameraPreset('iso',true);
+  $('loadMsg').style.display='none';
+}
+
+function buildEnvironmentMap(){
+  // Procedural industrial studio reflection map for metallic racks, rims & LiDAR
+  const pmrem=new THREE.PMREMGenerator(renderer);
+  const envScene=new THREE.Scene();
+  envScene.background=new THREE.Color('#0c1629');
+  const panelGeo=new THREE.PlaneGeometry(18,3.5);
+  const panelMat=new THREE.MeshBasicMaterial({color:0xdbeafe,side:THREE.DoubleSide});
+  for(let i=-2;i<=2;i++){
+    const m=new THREE.Mesh(panelGeo,panelMat);
+    m.position.set(0,16,i*8);
+    m.rotation.x=Math.PI/2;
+    envScene.add(m);
+  }
+  const cyanStrip=new THREE.Mesh(new THREE.PlaneGeometry(36,1.5),new THREE.MeshBasicMaterial({color:0x38bdf8,side:THREE.DoubleSide}));
+  cyanStrip.position.set(0,6,-20);
+  envScene.add(cyanStrip);
+  scene.environment=pmrem.fromScene(envScene,0.04).texture;
+  pmrem.dispose();
+}
+
+function buildLighting(){
+  const hemi=new THREE.HemisphereLight(0xcfe4ff,0x1a263b,0.72);
+  scene.add(hemi);
+
+  const key=new THREE.DirectionalLight(0xf8fafc,1.35);
+  key.position.set(22,36,18);
+  key.castShadow=true;
+  key.shadow.mapSize.set(2048,2048);
+  key.shadow.camera.near=5;
+  key.shadow.camera.far=110;
+  const d=38;
+  key.shadow.camera.left=-d;key.shadow.camera.right=d;
+  key.shadow.camera.top=d;key.shadow.camera.bottom=-d;
+  key.shadow.bias=-0.0005;
+  key.shadow.normalBias=0.025;
+  scene.add(key);
+
+  const rim=new THREE.DirectionalLight(0x38bdf8,0.48);
+  rim.position.set(-28,22,-22);
+  scene.add(rim);
+
+  const warmFill=new THREE.DirectionalLight(0xffedd5,0.28);
+  warmFill.position.set(0,14,-30);
+  scene.add(warmFill);
+}
+
+/* ---------- PROCEDURAL CANVAS TEXTURES ---------- */
+function makeConcreteTextures(){
+  const c=document.createElement('canvas');c.width=512;c.height=512;
+  const x=c.getContext('2d');
+  x.fillStyle='#1b2434';x.fillRect(0,0,512,512);
+  // Subtle concrete aggregate & trowel variation
+  for(let i=0;i<9000;i++){
+    const px=Math.random()*512,py=Math.random()*512,v=22+Math.random()*24;
+    x.fillStyle=`rgba(${v},${v+8},${v+22},${0.06+Math.random()*0.1})`;
+    x.fillRect(px,py,1+Math.random()*2.5,1+Math.random()*2.5);
+  }
+  // Slab expansion seams
+  x.strokeStyle='rgba(8,12,20,0.65)';x.lineWidth=2;
+  for(let i=0;i<512;i+=128){
+    x.beginPath();x.moveTo(i,0);x.lineTo(i,512);x.stroke();
+    x.beginPath();x.moveTo(0,i);x.lineTo(512,i);x.stroke();
+  }
+  x.strokeStyle='rgba(148,163,184,0.06)';x.lineWidth=1;
+  for(let i=2;i<512;i+=128){
+    x.beginPath();x.moveTo(i,0);x.lineTo(i,512);x.stroke();
+    x.beginPath();x.moveTo(0,i);x.lineTo(512,i);x.stroke();
+  }
+  const map=new THREE.CanvasTexture(c);
+  map.wrapS=map.wrapT=THREE.RepeatWrapping;
+  map.repeat.set(10,8);
+  map.encoding=THREE.sRGBEncoding;
+  map.anisotropy=8;
+
+  const rc=document.createElement('canvas');rc.width=256;rc.height=256;
+  const rx=rc.getContext('2d');
+  rx.fillStyle='#969696';rx.fillRect(0,0,256,256);
+  for(let i=0;i<2400;i++){
+    const g=110+Math.random()*85|0;
+    rx.fillStyle=`rgb(${g},${g},${g})`;
+    rx.fillRect(Math.random()*256,Math.random()*256,4,4);
+  }
+  const rough=new THREE.CanvasTexture(rc);
+  rough.wrapS=rough.wrapT=THREE.RepeatWrapping;
+  rough.repeat.set(10,8);
+  return{map,rough};
+}
+
+function makeCardboardMaterialSet(itemIdx){
+  const code=PCODES[itemIdx],label=PR[itemIdx].toUpperCase(),accent=PCOL[itemIdx];
+  const makeFace=(isTop)=>{
+    const c=document.createElement('canvas');c.width=256;c.height=256;
+    const x=c.getContext('2d');
+    // Corrugated kraft base
+    x.fillStyle='#b88956';x.fillRect(0,0,256,256);
+    for(let y=0;y<256;y+=3){
+      x.fillStyle=y%6==0?'rgba(80,48,20,0.07)':'rgba(255,220,175,0.05)';
+      x.fillRect(0,y,256,2);
+    }
+    // Box edge shading
+    x.strokeStyle='rgba(55,32,12,0.45)';x.lineWidth=8;x.strokeRect(4,4,248,248);
+
+    if(isTop){
+      // Flap center seam
+      x.strokeStyle='rgba(45,25,10,0.6)';x.lineWidth=3;
+      x.beginPath();x.moveTo(0,128);x.lineTo(256,128);x.stroke();
+      // Semi-gloss packing tape strip
+      x.fillStyle='rgba(222,188,138,0.86)';
+      x.fillRect(0,104,256,48);
+      x.strokeStyle='rgba(255,255,255,0.22)';x.lineWidth=2;
+      x.strokeRect(0,104,256,48);
+      // Product color band corner
+      x.fillStyle=accent;x.fillRect(14,14,72,18);
+      x.fillStyle='#fff';x.font='bold 12px monospace';x.fillText(code,20,27);
+      // Top shipping sticker
+      drawLabel(x,136,162,102,76,code,label,accent);
+    }else{
+      // Tape fold at top
+      x.fillStyle='rgba(222,188,138,0.82)';x.fillRect(96,0,64,46);
+      // Color product band along bottom
+      x.fillStyle=accent;x.fillRect(10,206,236,34);
+      x.fillStyle='#fff';x.font='bold 20px system-ui,sans-serif';
+      x.fillText(label,20,230);
+      x.font='bold 15px monospace';x.textAlign='right';
+      x.fillText(code,236,229);x.textAlign='left';
+      // White shipping barcode label
+      drawLabel(x,22,64,146,112,code,label,accent);
+      // Handling arrows icon
+      x.strokeStyle='#3d240f';x.lineWidth=3;
+      x.strokeRect(184,74,48,48);
+      x.fillStyle='#3d240f';x.font='bold 24px sans-serif';
+      x.fillText('↑↑',192,107);
+    }
+    const tex=new THREE.CanvasTexture(c);
+    tex.encoding=THREE.sRGBEncoding;
+    tex.anisotropy=4;
+    return new THREE.MeshStandardMaterial({map:tex,roughness:0.78,metalness:0.04});
+  };
+  const top=makeFace(true),side=makeFace(false);
+  return[side,side,top,side,side,side];
+}
+
+function drawLabel(x,lx,ly,lw,lh,code,label,accent){
+  x.fillStyle='#f8fafc';x.fillRect(lx,ly,lw,lh);
+  x.strokeStyle='#1e293b';x.lineWidth=2;x.strokeRect(lx,ly,lw,lh);
+  x.fillStyle=accent;x.fillRect(lx,ly,lw,16);
+  x.fillStyle='#fff';x.font='bold 10px monospace';
+  x.fillText('WH-AI // '+code,lx+6,ly+12);
+  x.fillStyle='#0f172a';x.font='bold 11px sans-serif';
+  x.fillText(label,lx+6,ly+31);
+  // Crisp barcode lines
+  let bx=lx+6;
+  for(let i=0;i<22&&bx<lx+lw-8;i++){
+    const bw=(i*7+code.charCodeAt(i%code.length))%3+1;
+    x.fillRect(bx,ly+38,bw,lh-48);
+    bx+=bw+2;
+  }
+}
+
+function makeHazardTexture(){
+  const c=document.createElement('canvas');c.width=128;c.height=128;
+  const x=c.getContext('2d');
+  x.fillStyle='#eab308';x.fillRect(0,0,128,128);
+  x.fillStyle='#111827';
+  for(let i=-128;i<256;i+=32){
+    x.beginPath();x.moveTo(i,0);x.lineTo(i+16,0);x.lineTo(i+144,128);x.lineTo(i+128,128);x.closePath();x.fill();
+  }
+  const tex=new THREE.CanvasTexture(c);
+  tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
+  tex.encoding=THREE.sRGBEncoding;
+  return tex;
+}
+
+function makeRobotIdPlateTex(id,colHex){
+  const c=document.createElement('canvas');c.width=128;c.height=64;
+  const x=c.getContext('2d');
+  x.fillStyle='#0f172a';x.fillRect(0,0,128,64);
+  x.fillStyle=colHex;x.fillRect(0,0,16,64);
+  x.strokeStyle='#334155';x.lineWidth=3;x.strokeRect(2,2,124,60);
+  x.fillStyle='#f8fafc';x.font='bold 34px monospace';
+  x.textAlign='center';x.textBaseline='middle';
+  x.fillText('R'+String(id).padStart(2,'0'),72,34);
+  const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;
+  return t;
+}
+
+function makeFloorDecalTexture(){
+  const px=64,cw=W*px,ch=H*px;
+  const c=document.createElement('canvas');c.width=cw;c.height=ch;
+  const x=c.getContext('2d');
+  x.clearRect(0,0,cw,ch);
+
+  // Subtle floor grid lines
+  x.strokeStyle='rgba(148,163,184,0.10)';x.lineWidth=1;
+  for(let gx=0;gx<=W;gx++){x.beginPath();x.moveTo(gx*px,0);x.lineTo(gx*px,ch);x.stroke()}
+  for(let gy=0;gy<=H;gy++){x.beginPath();x.moveTo(0,gy*px);x.lineTo(cw,gy*px);x.stroke()}
+
+  // Charging zone epoxy floor (y=0..1, x=1..8)
+  x.fillStyle='rgba(16,185,129,0.14)';
+  x.fillRect(1*px,0,8*px,1.25*px);
+  x.strokeStyle='rgba(52,211,153,0.65)';x.lineWidth=3;
+  x.strokeRect(1*px+2,2,8*px-4,1.25*px-4);
+  for(let i=0;i<8;i++){
+    const bx=(1+i)*px;
+    x.strokeStyle='rgba(234,179,8,0.55)';x.lineWidth=2;
+    x.strokeRect(bx+4,4,px-8,px-8);
+    x.fillStyle='rgba(52,211,153,0.72)';
+    x.font='bold 10px monospace';x.textAlign='center';
+    x.fillText('CHG-0'+(i+1),bx+px/2,px-8);
+  }
+
+  // Packing & Sorting Zone epoxy floor (y=H-1, centered around drop.x)
+  const px0=Math.max(0,(drop.x-2))*px, pw=5*px, py0=(H-1)*px;
+  x.fillStyle='rgba(245,158,11,0.14)';
+  x.fillRect(px0,py0-px*0.25,pw,px*1.25);
+  x.strokeStyle='#eab308';x.lineWidth=3;
+  x.strokeRect(px0+2,py0-px*0.25+2,pw-4,px*1.25-4);
+  // Hatched loading bay stripes
+  x.save();x.beginPath();x.rect(px0+4,py0-px*0.25+4,pw-8,px*0.25);x.clip();
+  x.strokeStyle='rgba(234,179,8,0.55)';x.lineWidth=6;
+  for(let k=-px;k<pw+px;k+=18){
+    x.beginPath();x.moveTo(px0+k,py0-px*0.25);x.lineTo(px0+k+24,py0);x.stroke();
+  }
+  x.restore();
+  x.fillStyle='rgba(34,211,238,0.85)';x.font='bold 11px sans-serif';x.textAlign='center';
+  x.fillText('PACKING & SORTING BAY',(drop.x+0.5)*px,py0+15);
+
+  // Yellow warehouse navigation lanes & cross-aisle markings
+  x.strokeStyle='rgba(234,179,8,0.72)';x.lineWidth=3;
+  // Perimeter safety boundary
+  x.strokeRect(4,4,cw-8,ch-8);
+
+  // Rack aisle yellow flanking lines + dashed lane centerlines
+  for(let gx=4;gx+1<W-3;gx+=4){
+    // Left aisle (gx-2..gx) and right aisle (gx+2..gx+4)
+    const lx=gx*px, rx=(gx+2)*px;
+    x.strokeStyle='rgba(234,179,8,0.68)';x.lineWidth=2.5;
+    x.beginPath();
+    x.moveTo(lx-4,2.4*px);x.lineTo(lx-4,(H-2.4)*px);
+    x.moveTo(rx+4,2.4*px);x.lineTo(rx+4,(H-2.4)*px);
+    x.stroke();
+  }
+  // Dashed lane dividers along vertical aisles
+  x.save();x.setLineDash([12,12]);x.strokeStyle='rgba(234,179,8,0.35)';x.lineWidth=2;
+  for(let gx=3;gx<W-2;gx+=4){
+    x.beginPath();x.moveTo(gx*px,2*px);x.lineTo(gx*px,(H-2)*px);x.stroke();
+  }
+  // Cross-aisle center dashed line
+  const midY=((H>>1)+0.5)*px;
+  x.beginPath();x.moveTo(1.5*px,midY);x.lineTo((W-1.5)*px,midY);x.stroke();
+  x.restore();
+
+  // Directional travel lane arrows
+  for(let gy=2;gy<=H-3;gy+=2){
+    for(let gx=2;gx<W-2;gx++){
+      if(g[gy][gx])continue;
+      if(gx%4==2||gx%4==3){
+        const u=gx%4==2?1:-1;
+        const cx=(gx+0.5)*px,cy=(gy+0.5)*px;
+        x.fillStyle='rgba(34,211,238,0.28)';
+        x.beginPath();
+        x.moveTo(cx,cy+13*u);
+        x.lineTo(cx-9,cy-6*u);
+        x.lineTo(cx,cy-2*u);
+        x.lineTo(cx+9,cy-6*u);
+        x.closePath();x.fill();
+      }
+    }
+  }
+
+  // Dark footprint pads under racks
+  shelves.forEach(s=>{
+    x.fillStyle='rgba(6,10,18,0.55)';
+    x.fillRect(s.x*px+4,s.y*px+4,px-8,px-8);
+    x.strokeStyle='rgba(234,179,8,0.45)';x.lineWidth=2;
+    x.strokeRect(s.x*px+4,s.y*px+4,px-8,px-8);
+  });
+
+  const tex=new THREE.CanvasTexture(c);
+  tex.encoding=THREE.sRGBEncoding;
+  tex.anisotropy=8;
+  return tex;
+}
+
+function buildSharedAssets(){
+  for(let i=0;i<6;i++)sharedBoxMats.push(makeCardboardMaterialSet(i));
+  sharedMats={
+    rackSteel:new THREE.MeshStandardMaterial({color:0x1e3a5f,roughness:0.38,metalness:0.68}),
+    rackBeam:new THREE.MeshStandardMaterial({color:0xea580c,roughness:0.42,metalness:0.35}),
+    rackDeck:new THREE.MeshStandardMaterial({color:0x475569,roughness:0.52,metalness:0.72}),
+    rackFoot:new THREE.MeshStandardMaterial({color:0xeab308,roughness:0.45,metalness:0.3}),
+    chrome:new THREE.MeshStandardMaterial({color:0xcbd5e1,roughness:0.2,metalness:0.9}),
+    darkMetal:new THREE.MeshStandardMaterial({color:0x1e293b,roughness:0.45,metalness:0.65}),
+    rubber:new THREE.MeshStandardMaterial({color:0x0f172a,roughness:0.88,metalness:0.08}),
+    hazard:new THREE.MeshStandardMaterial({map:makeHazardTexture(),roughness:0.55,metalness:0.15}),
+    aoShadow:new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:0.42,depthWrite:false}),
+    coneOrange:new THREE.MeshStandardMaterial({color:0xf97316,roughness:0.4,metalness:0.1}),
+    coneStripe:new THREE.MeshStandardMaterial({color:0xf8fafc,emissive:0x334155,roughness:0.3}),
+    woodPallet:new THREE.MeshStandardMaterial({color:0x8c6239,roughness:0.85,metalness:0.05})
+  };
+  sharedGeos={
+    unitBox:new THREE.BoxGeometry(1,1,1),
+    upright:new THREE.BoxGeometry(0.08,3.25,0.08),
+    footplate:new THREE.BoxGeometry(0.16,0.04,0.16),
+    beamX:new THREE.BoxGeometry(1.76,0.09,0.07),
+    beamZ:new THREE.BoxGeometry(0.06,0.07,1.76),
+    deck:new THREE.BoxGeometry(1.68,0.035,1.66),
+    aoPlane:new THREE.PlaneGeometry(1.85,1.85)
+  };
+}
+
+/* ---------- WAREHOUSE BUILDING, RACKS, STATIONS, OBSTACLES ---------- */
+function clearGroup(grp){
+  while(grp.children.length){
+    const ch=grp.children[0];
+    grp.remove(ch);
+  }
+}
+
+function rebuildWarehouse3D(){
+  if(!warehouseGroup)return;
+  clearGroup(warehouseGroup);
+  clearGroup(conveyorGroup);
+  conveyorBoxes=[];
+
+  const floorW=(W+6)*CELL, floorH=(H+6)*CELL;
+  const conc=makeConcreteTextures();
+  const floorMat=new THREE.MeshStandardMaterial({
+    map:conc.map,roughnessMap:conc.rough,roughness:0.78,metalness:0.08
+  });
+  const floor=new THREE.Mesh(new THREE.PlaneGeometry(floorW,floorH),floorMat);
+  floor.rotation.x=-Math.PI/2;
+  floor.receiveShadow=true;
+  warehouseGroup.add(floor);
+
+  // Crisp painted lanes & zones overlay
+  const decalTex=makeFloorDecalTexture();
+  const decal=new THREE.Mesh(
+    new THREE.PlaneGeometry(W*CELL,H*CELL),
+    new THREE.MeshStandardMaterial({
+      map:decalTex,transparent:true,roughness:0.55,metalness:0.05,
+      polygonOffset:true,polygonOffsetFactor:-1
+    })
+  );
+  decal.rotation.x=-Math.PI/2;
+  decal.position.y=0.008;
+  decal.receiveShadow=true;
+  warehouseGroup.add(decal);
+
+  // Architectural shell: Perimeter walls, structural I-beams, North signage, high-bay lights
+  const wallMat=new THREE.MeshStandardMaterial({color:0x141f33,roughness:0.65,metalness:0.4});
+  const trimMat=new THREE.MeshStandardMaterial({color:0x1e3a5f,roughness:0.45,metalness:0.6});
+  const colGeo=new THREE.BoxGeometry(0.45,6.8,0.45);
+  const halfW=floorW/2, halfH=floorH/2;
+
+  // North back wall (full height 6.8m)
+  const backWall=new THREE.Mesh(new THREE.BoxGeometry(floorW,6.8,0.35),wallMat);
+  backWall.position.set(0,3.4,-halfH);
+  backWall.receiveShadow=true;
+  warehouseGroup.add(backWall);
+
+  // Yellow safety kickplate along North wall
+  const kick=new THREE.Mesh(new THREE.BoxGeometry(floorW,0.28,0.4),sharedMats.rackFoot);
+  kick.position.set(0,0.14,-halfH+0.04);
+  warehouseGroup.add(kick);
+
+  // West & East low industrial waist walls so isometric view stays open
+  const sideWallGeo=new THREE.BoxGeometry(0.35,2.2,floorH);
+  const wWall=new THREE.Mesh(sideWallGeo,wallMat);
+  wWall.position.set(-halfW,1.1,0);wWall.receiveShadow=true;
+  const eWall=new THREE.Mesh(sideWallGeo,wallMat);
+  eWall.position.set(halfW,1.1,0);eWall.receiveShadow=true;
+  warehouseGroup.add(wWall,eWall);
+
+  // Structural steel columns around perimeter
+  for(let x=-halfW+2;x<=halfW-2;x+=10){
+    const c1=new THREE.Mesh(colGeo,trimMat);c1.position.set(x,3.4,-halfH+0.3);c1.castShadow=true;
+    warehouseGroup.add(c1);
+  }
+  for(let z=-halfH+4;z<=halfH-4;z+=10){
+    const cL=new THREE.Mesh(new THREE.BoxGeometry(0.4,3.2,0.4),trimMat);cL.position.set(-halfW+0.3,1.6,z);
+    const cR=new THREE.Mesh(new THREE.BoxGeometry(0.4,3.2,0.4),trimMat);cR.position.set(halfW-0.3,1.6,z);
+    warehouseGroup.add(cL,cR);
+  }
+
+  // Warehouse back wall illuminated banner sign
+  const signCan=document.createElement('canvas');signCan.width=1024;signCan.height=160;
+  const sx=signCan.getContext('2d');
+  sx.fillStyle='#091324';sx.fillRect(0,0,1024,160);
+  sx.strokeStyle='#22d3ee';sx.lineWidth=6;sx.strokeRect(8,8,1008,144);
+  sx.fillStyle='#22d3ee';sx.font='bold 52px system-ui,sans-serif';sx.textAlign='center';
+  sx.fillText('WAREHOUSE AI // FULFILLMENT HUB',512,78);
+  sx.fillStyle='#94a3b8';sx.font='bold 24px monospace';
+  sx.fillText('AUTONOMOUS AMR FLEET · ZONE A-01 · HIGH-BAY AUTOMATION',512,126);
+  const signTex=new THREE.CanvasTexture(signCan);signTex.encoding=THREE.sRGBEncoding;
+  const sign=new THREE.Mesh(
+    new THREE.PlaneGeometry(18,2.8),
+    new THREE.MeshStandardMaterial({map:signTex,emissiveMap:signTex,emissive:0xffffff,emissiveIntensity:0.45,roughness:0.4})
+  );
+  sign.position.set(0,4.6,-halfH+0.25);
+  warehouseGroup.add(sign);
+
+  // Overhead roof trusses & LED high-bay lamps (auto-hidden in top-down view)
+  roofGroup=new THREE.Group();
+  const trussMat=new THREE.MeshStandardMaterial({color:0x1e293b,roughness:0.5,metalness:0.7});
+  const lampBodyMat=new THREE.MeshStandardMaterial({color:0x334155,roughness:0.4,metalness:0.7});
+  const lampGlowMat=new THREE.MeshBasicMaterial({color:0xe0f2fe});
+  for(let z=-halfH+6;z<=halfH-6;z+=12){
+    const beam=new THREE.Mesh(new THREE.BoxGeometry(floorW-1,0.22,0.22),trussMat);
+    beam.position.set(0,8.2,z);
+    roofGroup.add(beam);
+    for(let x=-halfW+8;x<=halfW-8;x+=12){
+      const hood=new THREE.Mesh(new THREE.BoxGeometry(1.5,0.16,0.55),lampBodyMat);
+      hood.position.set(x,8.02,z);
+      const glow=new THREE.Mesh(new THREE.PlaneGeometry(1.3,0.4),lampGlowMat);
+      glow.rotation.x=Math.PI/2;glow.position.set(x,7.93,z);
+      roofGroup.add(hood,glow);
+    }
+  }
+  warehouseGroup.add(roofGroup);
+
+  // Charging stations along North bay
+  chargers.forEach((c,idx)=>buildCharger3D(c,idx));
+
+  // Packing & Sorting Conveyor Station at South bay
+  buildPackingStation3D();
+
+  // Racks, Obstacles, Robots
+  rebuildShelves3D();
+  syncObstacles3D();
+  syncRobots3D();
+}
+
+function buildCharger3D(c,idx){
+  const [wx,wz]=g2w(c.x,c.y);
+  const grp=new THREE.Group();
+  grp.position.set(wx,0,wz-0.55);
+
+  const ped=new THREE.Mesh(new THREE.BoxGeometry(0.92,0.92,0.34),sharedMats.darkMetal);
+  ped.position.y=0.46;ped.castShadow=true;ped.receiveShadow=true;
+  grp.add(ped);
+
+  const topCap=new THREE.Mesh(new THREE.BoxGeometry(0.96,0.08,0.38),sharedMats.rackSteel);
+  topCap.position.y=0.94;grp.add(topCap);
+
+  // Twin copper inductive contact paddles
+  const padMat=new THREE.MeshStandardMaterial({color:0xd97706,roughness:0.3,metalness:0.85});
+  [-0.22,0.22].forEach(px=>{
+    const pad=new THREE.Mesh(new THREE.BoxGeometry(0.14,0.18,0.14),padMat);
+    pad.position.set(px,0.28,0.2);
+    grp.add(pad);
+  });
+
+  // Glowing emerald LED status strip (referenced for charging pulse)
+  const led=new THREE.Mesh(
+    new THREE.BoxGeometry(0.68,0.08,0.05),
+    new THREE.MeshStandardMaterial({color:0x34d399,emissive:0x10b981,emissiveIntensity:1.1})
+  );
+  led.position.set(0,0.74,0.17);
+  led.userData.chargerIdx=idx;
+  grp.add(led);
+  warehouseGroup.add(grp);
+}
+
+function buildPackingStation3D(){
+  const [wx,wz]=g2w(drop.x,drop.y);
+  const grp=new THREE.Group();
+  grp.position.set(wx,0,wz+0.25);
+
+  // Main roller conveyor frame (3 cells wide)
+  const convW=5.6,convD=1.25;
+  const frame=new THREE.Mesh(new THREE.BoxGeometry(convW,0.18,convD),sharedMats.rackSteel);
+  frame.position.set(0,0.42,0);frame.castShadow=true;frame.receiveShadow=true;
+  grp.add(frame);
+
+  // Legs
+  [-2.5,0,2.5].forEach(lx=>[-0.48,0.48].forEach(lz=>{
+    const leg=new THREE.Mesh(new THREE.BoxGeometry(0.1,0.42,0.1),sharedMats.darkMetal);
+    leg.position.set(lx,0.21,lz);leg.castShadow=true;
+    grp.add(leg);
+  }));
+
+  // Metallic rollers
+  const rollerGeo=new THREE.CylinderGeometry(0.055,0.055,convD-0.16,12);
+  rollerGeo.rotateX(Math.PI/2);
+  for(let rx=-2.55;rx<=2.55;rx+=0.24){
+    const r=new THREE.Mesh(rollerGeo,sharedMats.chrome);
+    r.position.set(rx,0.52,0);
+    grp.add(r);
+  }
+
+  // Yellow safety guide rails
+  const railGeo=new THREE.BoxGeometry(convW,0.09,0.06);
+  const rBack=new THREE.Mesh(railGeo,sharedMats.rackFoot);rBack.position.set(0,0.56,convD/2-0.04);
+  const rFrontL=new THREE.Mesh(new THREE.BoxGeometry(1.8,0.09,0.06),sharedMats.rackFoot);rFrontL.position.set(-1.9,0.56,-convD/2+0.04);
+  const rFrontR=new THREE.Mesh(new THREE.BoxGeometry(1.8,0.09,0.06),sharedMats.rackFoot);rFrontR.position.set(1.9,0.56,-convD/2+0.04);
+  grp.add(rBack,rFrontL,rFrontR);
+
+  // Overhead Barcode Scanner Gantry Arch (at x=+0.8)
+  const archX=0.95;
+  [-0.58,0.58].forEach(az=>{
+    const post=new THREE.Mesh(new THREE.BoxGeometry(0.12,1.5,0.12),sharedMats.darkMetal);
+    post.position.set(archX,0.75,az);post.castShadow=true;
+    grp.add(post);
+  });
+  const archTop=new THREE.Mesh(new THREE.BoxGeometry(0.28,0.18,1.32),sharedMats.rackSteel);
+  archTop.position.set(archX,1.52,0);archTop.castShadow=true;
+  grp.add(archTop);
+
+  // Glowing Cyan Scanner Laser Curtain
+  scannerLaserMesh=new THREE.Mesh(
+    new THREE.PlaneGeometry(1.05,0.95),
+    new THREE.MeshBasicMaterial({color:0x22d3ee,transparent:true,opacity:0.22,side:THREE.DoubleSide,depthWrite:false})
+  );
+  scannerLaserMesh.rotation.y=Math.PI/2;
+  scannerLaserMesh.position.set(archX,1.02,0);
+  grp.add(scannerLaserMesh);
+
+  scannerLight=new THREE.PointLight(0x22d3ee,0.9,6);
+  scannerLight.position.set(archX,1.35,0);
+  grp.add(scannerLight);
+
+  // Outbound sorting chute / tote at right end
+  const chute=new THREE.Mesh(new THREE.BoxGeometry(1.1,0.55,1.2),sharedMats.darkMetal);
+  chute.position.set(3.25,0.28,0);chute.castShadow=true;
+  grp.add(chute);
+
+  // Packing workstation terminal at left
+  const desk=new THREE.Mesh(new THREE.BoxGeometry(0.85,0.95,0.75),sharedMats.darkMetal);
+  desk.position.set(-3.3,0.48,0);desk.castShadow=true;
+  const mon=new THREE.Mesh(new THREE.BoxGeometry(0.55,0.36,0.06),new THREE.MeshStandardMaterial({color:0x0ea5e9,emissive:0x0284c7,emissiveIntensity:0.85}));
+  mon.position.set(-3.3,1.22,0);mon.rotation.y=0.35;
+  grp.add(desk,mon);
+
+  // Decorative stacked outbound pallets behind station
+  [-2.2,2.2].forEach((px,i)=>{
+    const pal=new THREE.Mesh(new THREE.BoxGeometry(0.95,0.12,0.95),sharedMats.woodPallet);
+    pal.position.set(px,0.06,1.35);
+    const b1=new THREE.Mesh(new THREE.BoxGeometry(0.65,0.5,0.65),sharedBoxMats[(i*2)%6]);
+    b1.position.set(px,0.37,1.35);b1.castShadow=true;
+    grp.add(pal,b1);
+  });
+
+  warehouseGroup.add(grp);
+}
+
+function createRackMesh(s){
+  const [wx,wz]=g2w(s.x,s.y);
+  const grp=new THREE.Group();
+  grp.position.set(wx,0,wz);
+  grp.userData.shelf=s;
+
+  // Grounded AO shadow pad
+  const ao=new THREE.Mesh(sharedGeos.aoPlane,sharedMats.aoShadow);
+  ao.rotation.x=-Math.PI/2;ao.position.y=0.011;
+  grp.add(ao);
+
+  // 4 Steel Uprights + Yellow Baseplates
+  const off=0.84;
+  [[-off,-off],[off,-off],[-off,off],[off,off]].forEach(([ux,uz])=>{
+    const post=new THREE.Mesh(sharedGeos.upright,sharedMats.rackSteel);
+    post.position.set(ux,1.625,uz);post.castShadow=true;post.receiveShadow=true;
+    const foot=new THREE.Mesh(sharedGeos.footplate,sharedMats.rackFoot);
+    foot.position.set(ux,0.02,uz);
+    grp.add(post,foot);
+  });
+
+  // 3 Shelf Tiers
+  const tiers=[0.42,1.46,2.50];
+  tiers.forEach(ty=>{
+    const bFront=new THREE.Mesh(sharedGeos.beamX,sharedMats.rackBeam);bFront.position.set(0,ty,off);
+    const bBack=new THREE.Mesh(sharedGeos.beamX,sharedMats.rackBeam);bBack.position.set(0,ty,-off);
+    const bLeft=new THREE.Mesh(sharedGeos.beamZ,sharedMats.rackSteel);bLeft.position.set(-off,ty,0);
+    const bRight=new THREE.Mesh(sharedGeos.beamZ,sharedMats.rackSteel);bRight.position.set(off,ty,0);
+    const deck=new THREE.Mesh(sharedGeos.deck,sharedMats.rackDeck);deck.position.set(0,ty+0.02,0);
+    deck.receiveShadow=true;deck.castShadow=true;
+    grp.add(bFront,bBack,bLeft,bRight,deck);
+  });
+
+  // Invisible raycast hitbox for easy shelf clicking
+  const hit=new THREE.Mesh(
+    new THREE.BoxGeometry(1.75,3.1,1.75),
+    new THREE.MeshBasicMaterial({visible:false})
+  );
+  hit.position.y=1.55;
+  hit.userData.shelf=s;
+  grp.add(hit);
+
+  // 6 Realistic Cardboard Packages on the 3 Tiers
+  const slotMeshes=[];
+  s.slots.forEach((sl,idx)=>{
+    const bm=new THREE.Mesh(sharedGeos.unitBox,sharedBoxMats[sl.item]);
+    bm.scale.set(sl.w,sl.h,sl.d);
+    const sx=(sl.side==0?-0.42:0.42);
+    const sz=(idx%2==0?-0.22:0.22);
+    const sy=tiers[sl.tier]+0.04+sl.h/2;
+    bm.position.set(sx,sy,sz);
+    bm.rotation.y=sl.rot;
+    bm.castShadow=true;bm.receiveShadow=true;
+    bm.visible=sl.active;
+    bm.userData.shelf=s;
+    bm.userData.slotIdx=idx;
+    grp.add(bm);
+    slotMeshes.push(bm);
+  });
+
+  shelfVisuals.set(s,{grp,slotMeshes,tiers});
+  return grp;
+}
+
+function rebuildShelves3D(){
+  clearGroup(shelvesGroup);
+  shelfVisuals.clear();
+  shelves.forEach(s=>shelvesGroup.add(createRackMesh(s)));
+}
+
+function refreshShelfPackages3D(s){
+  const v=shelfVisuals.get(s);
+  if(!v)return;
+  s.slots.forEach((sl,idx)=>{
+    if(v.slotMeshes[idx])v.slotMeshes[idx].visible=sl.active;
+  });
+}
+
+function syncObstacles3D(){
+  clearGroup(obstaclesGroup);
+  for(let y=0;y<H;y++){
+    for(let x=0;x<W;x++){
+      if(g[y][x]==2){
+        // Static industrial obstacle: wooden pallet + hazard crate + bollards
+        const [wx,wz]=g2w(x,y);
+        const grp=new THREE.Group();grp.position.set(wx,0,wz);
+        const ao=new THREE.Mesh(sharedGeos.aoPlane,sharedMats.aoShadow);
+        ao.rotation.x=-Math.PI/2;ao.position.y=0.012;grp.add(ao);
+
+        const pal=new THREE.Mesh(new THREE.BoxGeometry(1.35,0.14,1.35),sharedMats.woodPallet);
+        pal.position.y=0.07;pal.castShadow=true;pal.receiveShadow=true;
+        const crate=new THREE.Mesh(new THREE.BoxGeometry(1.05,0.95,1.05),sharedMats.hazard);
+        crate.position.y=0.62;crate.castShadow=true;crate.receiveShadow=true;
+        const cap=new THREE.Mesh(new THREE.BoxGeometry(1.1,0.08,1.1),sharedMats.darkMetal);
+        cap.position.y=1.12;
+        grp.add(pal,crate,cap);
+        grp.traverse(o=>o.userData.obsCell={x,y});
+        obstaclesGroup.add(grp);
+      }else if(g[y][x]==3){
+        // Dynamic temporary obstacle: 4 traffic cones + hazard base + pulsing beacon
+        const [wx,wz]=g2w(x,y);
+        const grp=new THREE.Group();grp.position.set(wx,0,wz);
+        grp.userData.isDyn=true;
+        const ring=new THREE.Mesh(
+          new THREE.RingGeometry(0.68,0.82,24),
+          new THREE.MeshBasicMaterial({color:0xf87171,transparent:true,opacity:0.75,side:THREE.DoubleSide})
+        );
+        ring.rotation.x=-Math.PI/2;ring.position.y=0.02;
+        grp.add(ring);
+
+        [[-0.46,-0.46],[0.46,-0.46],[-0.46,0.46],[0.46,0.46]].forEach(([cx,cz])=>{
+          const base=new THREE.Mesh(new THREE.BoxGeometry(0.28,0.04,0.28),sharedMats.rubber);
+          base.position.set(cx,0.02,cz);
+          const cone=new THREE.Mesh(new THREE.ConeGeometry(0.11,0.48,14),sharedMats.coneOrange);
+          cone.position.set(cx,0.26,cz);cone.castShadow=true;
+          const stripe=new THREE.Mesh(new THREE.CylinderGeometry(0.068,0.088,0.1,14),sharedMats.coneStripe);
+          stripe.position.set(cx,0.28,cz);
+          grp.add(base,cone,stripe);
+        });
+        const beacon=new THREE.Mesh(
+          new THREE.CylinderGeometry(0.09,0.11,0.22,12),
+          new THREE.MeshStandardMaterial({color:0xfb923c,emissive:0xf97316,emissiveIntensity:1.6})
+        );
+        beacon.position.y=0.2;
+        grp.add(beacon);
+        grp.traverse(o=>o.userData.obsCell={x,y});
+        obstaclesGroup.add(grp);
+      }
+    }
+  }
+}
+
+/* ---------- REALISTIC 3D AUTONOMOUS MOBILE ROBOT (AMR) ---------- */
+function createRobot3D(r){
+  const colHex=COL[(r.id-1)%8];
+  const accentMat=new THREE.MeshStandardMaterial({color:colHex,roughness:0.32,metalness:0.45});
+  const bodyDark=new THREE.MeshStandardMaterial({color:0x172236,roughness:0.45,metalness:0.55});
+  const glassMat=new THREE.MeshStandardMaterial({color:0x09111e,roughness:0.12,metalness:0.9});
+  const idTex=makeRobotIdPlateTex(r.id,colHex);
+  const idMat=new THREE.MeshStandardMaterial({map:idTex,roughness:0.4,metalness:0.25});
+
+  const root=new THREE.Group();
+  root.userData.robot=r;
+
+  // Contact AO Shadow
+  const ao=new THREE.Mesh(new THREE.CircleGeometry(0.84,24),sharedMats.aoShadow);
+  ao.rotation.x=-Math.PI/2;ao.position.y=0.014;
+  root.add(ao);
+
+  // Selection ring on floor
+  const selRing=new THREE.Mesh(
+    new THREE.RingGeometry(0.84,0.96,36),
+    new THREE.MeshBasicMaterial({color:colHex,transparent:true,opacity:0.9,side:THREE.DoubleSide})
+  );
+  selRing.rotation.x=-Math.PI/2;selRing.position.y=0.022;
+  selRing.visible=false;
+  root.add(selRing);
+
+  // 4 Visible Wheels (2 heavy drive wheels mid + 2 front/rear omni-casters)
+  const wheels=[];
+  const makeWheel=(radius,width,hasSpokes)=>{
+    const wg=new THREE.Group();
+    const tire=new THREE.Mesh(new THREE.CylinderGeometry(radius,radius,width,20),sharedMats.rubber);
+    tire.rotation.z=Math.PI/2;tire.castShadow=true;
+    const hub=new THREE.Mesh(new THREE.CylinderGeometry(radius*0.58,radius*0.58,width+0.015,12),sharedMats.chrome);
+    hub.rotation.z=Math.PI/2;
+    wg.add(tire,hub);
+    if(hasSpokes){
+      const spoke=new THREE.Mesh(new THREE.BoxGeometry(width+0.025,radius*1.05,0.035),accentMat);
+      const spoke2=new THREE.Mesh(new THREE.BoxGeometry(width+0.025,0.035,radius*1.05),accentMat);
+      wg.add(spoke,spoke2);
+    }
+    return wg;
+  };
+  [[-0.56,0.17,0.06,0.17,0.11,true],[0.56,0.17,0.06,0.17,0.11,true],
+   [-0.42,0.11,-0.52,0.11,0.08,false],[0.42,0.11,-0.52,0.11,0.08,false],
+   [-0.42,0.11,0.52,0.11,0.08,false],[0.42,0.11,0.52,0.11,0.08,false]
+  ].forEach(([wx,wy,wz,rad,wid,sp])=>{
+    const w=makeWheel(rad,wid,sp);
+    w.position.set(wx,wy,wz);
+    root.add(w);
+    wheels.push(w);
+  });
+
+  // Lower industrial chassis skirt + rubberized corner bumpers
+  const skirt=new THREE.Mesh(new THREE.BoxGeometry(1.04,0.16,1.32),sharedMats.rubber);
+  skirt.position.y=0.19;skirt.castShadow=true;skirt.receiveShadow=true;
+  root.add(skirt);
+
+  // Main upper chassis body
+  const chassis=new THREE.Mesh(new THREE.BoxGeometry(0.98,0.22,1.22),bodyDark);
+  chassis.position.y=0.36;chassis.castShadow=true;chassis.receiveShadow=true;
+  root.add(chassis);
+
+  // Colored sculpted side armor cowls + ID plates
+  [-0.505,0.505].forEach(sx=>{
+    const sideCowl=new THREE.Mesh(new THREE.BoxGeometry(0.05,0.18,1.06),accentMat);
+    sideCowl.position.set(sx,0.36,0);sideCowl.castShadow=true;
+    const plate=new THREE.Mesh(new THREE.PlaneGeometry(0.36,0.18),idMat);
+    plate.position.set(sx+(sx>0?0.028:-0.028),0.36,0);
+    plate.rotation.y=sx>0?Math.PI/2:-Math.PI/2;
+    root.add(sideCowl,plate);
+  });
+
+  // Front hood & ID badge (+Z is front)
+  const frontBevel=new THREE.Mesh(new THREE.BoxGeometry(0.92,0.15,0.16),accentMat);
+  frontBevel.position.set(0,0.39,0.56);frontBevel.rotation.x=0.24;frontBevel.castShadow=true;
+  root.add(frontBevel);
+  const frontPlate=new THREE.Mesh(new THREE.PlaneGeometry(0.32,0.14),idMat);
+  frontPlate.position.set(0,0.40,0.648);
+  root.add(frontPlate);
+
+  // Front-facing sensor visor (stereo cameras + ultrasonic array + status LED strip)
+  const visor=new THREE.Mesh(new THREE.BoxGeometry(0.76,0.10,0.06),glassMat);
+  visor.position.set(0,0.27,0.63);
+  root.add(visor);
+  const lensMat=new THREE.MeshStandardMaterial({color:0x38bdf8,emissive:0x22d3ee,emissiveIntensity:1.5});
+  [-0.24,0.24].forEach(lx=>{
+    const lens=new THREE.Mesh(new THREE.CylinderGeometry(0.032,0.032,0.04,12),lensMat);
+    lens.rotation.x=Math.PI/2;lens.position.set(lx,0.27,0.655);
+    root.add(lens);
+  });
+  const frontStatusLed=new THREE.Mesh(
+    new THREE.BoxGeometry(0.64,0.03,0.03),
+    new THREE.MeshStandardMaterial({color:colHex,emissive:colHex,emissiveIntensity:1.2})
+  );
+  frontStatusLed.position.set(0,0.19,0.665);
+  root.add(frontStatusLed);
+
+  // Rear physical 5-segment LED battery indicator (-Z)
+  const batFrame=new THREE.Mesh(new THREE.BoxGeometry(0.62,0.11,0.04),sharedMats.rubber);
+  batFrame.position.set(0,0.36,-0.615);
+  root.add(batFrame);
+  const batBars=[];
+  for(let i=0;i<5;i++){
+    const seg=new THREE.Mesh(
+      new THREE.BoxGeometry(0.09,0.065,0.025),
+      new THREE.MeshStandardMaterial({color:0x34d399,emissive:0x10b981,emissiveIntensity:1.2})
+    );
+    seg.position.set(-0.22+i*0.11,0.36,-0.63);
+    root.add(seg);
+    batBars.push(seg);
+  }
+
+  // Elevated LiDAR Scanner Mast & Rotating Turret (Front-left deck)
+  const mast=new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.09,0.18,12),sharedMats.darkMetal);
+  mast.position.set(0,0.52,0.44);
+  const lidarBase=new THREE.Mesh(new THREE.CylinderGeometry(0.115,0.115,0.04,16),sharedMats.chrome);
+  lidarBase.position.set(0,0.61,0.44);
+  const lidarDome=new THREE.Mesh(new THREE.CylinderGeometry(0.10,0.10,0.11,16),glassMat);
+  lidarDome.position.set(0,0.685,0.44);
+  const lidarCap=new THREE.Mesh(new THREE.CylinderGeometry(0.105,0.105,0.025,16),accentMat);
+  lidarCap.position.set(0,0.75,0.44);
+  root.add(mast,lidarBase,lidarDome,lidarCap);
+
+  // Spinning LiDAR internal laser head + subtle scan wedge
+  const lidarRotor=new THREE.Group();
+  lidarRotor.position.set(0,0.685,0.44);
+  const emitter=new THREE.Mesh(
+    new THREE.BoxGeometry(0.05,0.04,0.16),
+    new THREE.MeshStandardMaterial({color:0x22d3ee,emissive:0x22d3ee,emissiveIntensity:2.0})
+  );
+  const scanBeam=new THREE.Mesh(
+    new THREE.ConeGeometry(0.85,1.6,12,1,true,0,0.6),
+    new THREE.MeshBasicMaterial({color:0x22d3ee,transparent:true,opacity:0.08,side:THREE.DoubleSide,depthWrite:false})
+  );
+  scanBeam.rotation.x=Math.PI/2;scanBeam.position.z=0.8;
+  lidarRotor.add(emitter,scanBeam);
+  root.add(lidarRotor);
+
+  // Articulated Robotic Scissor-Lift & Telescoping Gripper Arm
+  const liftStage=new THREE.Group();
+  liftStage.position.set(0,0.48,-0.08);
+  root.add(liftStage);
+
+  // Twin vertical lift guide columns
+  [-0.28,0.28].forEach(px=>{
+    const col=new THREE.Mesh(new THREE.BoxGeometry(0.06,0.34,0.06),sharedMats.chrome);
+    col.position.set(px,0.52,-0.12);
+    root.add(col);
+  });
+
+  // Carry platform + anti-slip deck
+  const deck=new THREE.Mesh(new THREE.BoxGeometry(0.68,0.06,0.68),sharedMats.darkMetal);
+  deck.castShadow=true;deck.receiveShadow=true;
+  const deckTrim=new THREE.Mesh(new THREE.BoxGeometry(0.72,0.03,0.72),accentMat);
+  deckTrim.position.y=-0.02;
+  liftStage.add(deck,deckTrim);
+
+  // Telescoping shuttle arm + twin mechanical gripper jaws
+  const shuttle=new THREE.Group();
+  liftStage.add(shuttle);
+  const armRail=new THREE.Mesh(new THREE.BoxGeometry(0.16,0.04,0.58),sharedMats.chrome);
+  armRail.position.set(0,0.04,0.06);
+  shuttle.add(armRail);
+
+  const jawL=new THREE.Mesh(new THREE.BoxGeometry(0.05,0.14,0.44),accentMat);
+  jawL.position.set(-0.27,0.11,0.04);
+  const jawR=new THREE.Mesh(new THREE.BoxGeometry(0.05,0.14,0.44),accentMat);
+  jawR.position.set(0.27,0.11,0.04);
+  shuttle.add(jawL,jawR);
+
+  // Carried 3D cardboard box attached physically to the shuttle
+  const carryBoxes=[];
+  for(let i=0;i<6;i++){
+    const cb=new THREE.Mesh(sharedGeos.unitBox,sharedBoxMats[i]);
+    cb.scale.set(0.48,0.38,0.48);
+    cb.position.set(0,0.23,0);
+    cb.castShadow=true;cb.receiveShadow=true;
+    cb.visible=false;
+    shuttle.add(cb);
+    carryBoxes.push(cb);
+  }
+
+  // Invisible click hitbox
+  const hitbox=new THREE.Mesh(
+    new THREE.BoxGeometry(1.3,1.0,1.45),
+    new THREE.MeshBasicMaterial({visible:false})
+  );
+  hitbox.position.y=0.45;
+  hitbox.userData.robot=r;
+  root.add(hitbox);
+
+  return{
+    root,wheels,lidarRotor,scanBeam,liftStage,shuttle,jawL,jawR,
+    carryBoxes,selRing,frontStatusLed,batBars,colHex
+  };
+}
+
+function syncRobots3D(){
+  if(!robotsGroup)return;
+  const activeSet=new Set(robots);
+  for(const[r,vis]of robotVisuals.entries()){
+    if(!activeSet.has(r)){
+      robotsGroup.remove(vis.root);
+      robotVisuals.delete(r);
+    }
+  }
+  robots.forEach(r=>{
+    if(!robotVisuals.has(r)){
+      const vis=createRobot3D(r);
+      const[wx,wz]=g2w(r.x,r.y);
+      vis.root.position.set(wx,0,wz);
+      robotsGroup.add(vis.root);
+      robotVisuals.set(r,vis);
+    }
+  });
+}
+
+function spawnConveyorPackage3D(item){
+  const [wx,wz]=g2w(drop.x,drop.y);
+  const box=new THREE.Mesh(sharedGeos.unitBox,sharedBoxMats[item]);
+  box.scale.set(0.46,0.36,0.46);
+  box.position.set(wx-0.1,0.74,wz+0.25);
+  box.castShadow=true;
+  conveyorGroup.add(box);
+  conveyorBoxes.push({mesh:box,wx,wz,t:0,scanned:false});
+}
+
+/* ---------- ANIMATION UPDATE FOR ROBOTS, CONVEYOR, AI VISUALS ---------- */
+function angleLerp(a,b,t){
+  let d=((b-a+Math.PI*3)%(Math.PI*2))-Math.PI;
+  return a+d*t;
+}
+
+function updateScene3D(dt,now){
+  // Update robots smooth positions, yaw, wheels, LiDAR, lift & carry box
+  robots.forEach(r=>{
+    const vis=robotVisuals.get(r);if(!vis)return;
+    const[fx,fy]=pos(r);
+    const[wx,wz]=g2w(fx,fy);
+    vis.root.position.set(wx,0,wz);
+
+    r.yaw=angleLerp(r.yaw,r.targetYaw,Math.min(1,dt*13));
+    vis.root.rotation.y=r.yaw;
+
+    // Spin wheels & LiDAR
+    vis.wheels.forEach(w=>w.rotation.x=r.wheelSpin);
+    r.lidarAngle+=dt*11.5;
+    vis.lidarRotor.rotation.y=r.lidarAngle;
+    vis.scanBeam.visible=(r==sel||r.st=='Moving'||r.st=='Returning'||r.st=='Rerouting');
+
+    // Selection ring & status LED color
+    vis.selRing.visible=(r==sel);
+    if(r==sel){
+      const pulse=1+0.06*Math.sin(now*0.006);
+      vis.selRing.scale.set(pulse,pulse,1);
+    }
+    let ledCol=vis.colHex;
+    if(r.st=='Charging')ledCol='#34d399';
+    else if(r.st=='Rerouting')ledCol='#fbbf24';
+    else if(r.st=='Picking'||r.st=='Unloading')ledCol='#fb923c';
+    else if(r.st=='Delivery Impossible'||r.st=='Blocked'||r.bat<20)ledCol='#f87171';
+    vis.frontStatusLed.material.color.set(ledCol);
+    vis.frontStatusLed.material.emissive.set(ledCol);
+
+    // Physical rear LED battery bar (5 segments)
+    const lit=Math.ceil(r.bat/20);
+    const batCol=r.bat<25?0xf87171:r.bat<55?0xfbbf24:0x34d399;
+    vis.batBars.forEach((b,i)=>{
+      const on=i<lit;
+      b.material.color.setHex(on?batCol:0x1e293b);
+      b.material.emissive.setHex(on?batCol:0x000000);
+      b.material.emissiveIntensity=on?1.2:0;
+    });
+
+    // Scissor-Lift & Telescoping Arm Animation for Pickup & Unloading
+    let liftY=0,armZ=0,jawGap=0.27;
+    if(r.st=='Picking'&&r.task){
+      const p=1-Math.max(0,r.pick)/r.pickTotal; // 0..1
+      const sh=r.task.shelf,sl=sh.slots[r.pickSlot||0];
+      const tierH=[0.18,1.15,2.10][sl?sl.tier:0];
+      if(p<0.35){
+        const k=p/0.35;
+        liftY=tierH*k;armZ=0.82*k;jawGap=0.33;
+      }else if(p<0.55){
+        liftY=tierH;armZ=0.82;jawGap=0.25; // Clamp box!
+      }else{
+        const k=(p-0.55)/0.45;
+        liftY=tierH*(1-k);armZ=0.82*(1-k);jawGap=0.25;
+      }
+    }else if(r.st=='Unloading'){
+      const p=1-Math.max(0,r.unload)/r.unloadTotal;
+      if(p<0.45){
+        const k=p/0.45;
+        liftY=0.14*k;armZ=0.65*k;jawGap=0.25;
+      }else if(p<0.65){
+        liftY=0.14;armZ=0.65;jawGap=0.34;
+      }else{
+        const k=(p-0.65)/0.35;
+        liftY=0.14*(1-k);armZ=0.65*(1-k);jawGap=0.28;
+      }
+    }
+    vis.liftStage.position.y=0.48+liftY;
+    vis.shuttle.position.z=armZ;
+    vis.jawL.position.x=-jawGap;
+    vis.jawR.position.x=jawGap;
+
+    // Show carried box physically clamped on the robot deck/shuttle!
+    const showCarry=r.carry!=null&&!(r.st=='Unloading'&&(1-r.unload/r.unloadTotal)>0.52);
+    vis.carryBoxes.forEach((cb,i)=>cb.visible=(showCarry&&i==r.carry));
+  });
+
+  // Update Conveyor Package Animation & Scanner Laser Flash
+  let flash=false;
+  conveyorBoxes=conveyorBoxes.filter(b=>{
+    b.t+=dt*0.75;
+    b.mesh.position.x=b.wx-0.1+b.t*3.3;
+    if(b.t>0.26&&b.t<0.42)flash=true;
+    if(b.t>=1){conveyorGroup.remove(b.mesh);return false}
+    return true;
+  });
+  if(scannerLight&&scannerLaserMesh){
+    scannerLight.intensity=flash?2.8:0.85;
+    scannerLaserMesh.material.opacity=flash?0.62:0.20;
+  }
+
+  // Pulse charging station LEDs & dynamic obstacle beacons
+  warehouseGroup.traverse(o=>{
+    if(o.userData.chargerIdx!=null){
+      const c=chargers[o.userData.chargerIdx];
+      const chg=c&&robots.some(r=>r.st=='Charging'&&r.x==c.x&&r.y==c.y);
+      o.material.emissiveIntensity=chg?(1.2+0.8*Math.sin(now*0.008)):0.75;
+    }
+  });
+  obstaclesGroup.children.forEach(ch=>{
+    if(ch.userData.isDyn){
+      const p=0.45+0.35*Math.sin(now*0.01);
+      ch.children[0].material.opacity=p;
+    }
+  });
+
+  // Highlight active target package/shelf
+  updateTargetHighlight(now);
+
+  // Update AI paths, wavefronts, Q-gizmos & coordination beams
+  updateAIVisuals3D(now);
+
+  // Hide overhead roof trusses if camera is steep top-down
+  if(roofGroup){
+    const polar=controls.getPolarAngle();
+    roofGroup.visible=polar>0.36;
+  }
+
+  // Update camera follow/lerp
+  updateCameraControl(dt);
+
+  // Project 2D HUD badges
+  updateProjectedHUD();
+}
+
+function updateTargetHighlight(now){
+  const activeOrder=sel&&sel.task&&!sel.task.done?sel.task:orders.find(o=>!o.done);
+  if(!activeOrder){targetReticleGroup.visible=false;return}
+  const s=activeOrder.shelf;
+  const[wx,wz]=g2w(s.x,s.y);
+  targetReticleGroup.visible=true;
+  targetReticleGroup.position.set(wx,0.035+0.02*Math.sin(now*0.005),wz);
+  targetReticleGroup.scale.setScalar(1.9+0.12*Math.sin(now*0.007));
+}
+
+function updateAIVisuals3D(now){
+  pathGroup.visible=showPaths;
+  commGroup.visible=showPaths;
+  qGizmoGroup.visible=showPaths;
+  if(!showPaths)return;
+
+  // Rebuild dynamic path lines cleanly (lightweight for <= 8 robots)
+  clearGroup(pathGroup);
+  robots.forEach(r=>{
+    if(!r.path.length&&r.t>=1)return;
+    const isSel=r==sel;
+    const isReplan=S.time<r.rc;
+    const col=isReplan?0xfb923c:new THREE.Color(COL[(r.id-1)%8]).getHex();
+    const pts=[];
+    const[fx,fy]=pos(r);
+    const[sx,sz]=g2w(fx,fy);
+    pts.push(new THREE.Vector3(sx,0.09,sz));
+    if(r.t<1){
+      const[tx,tz]=g2w(r.tx,r.ty);
+      pts.push(new THREE.Vector3(tx,0.09,tz));
+    }
+    r.path.forEach(([px,py])=>{
+      const[wx,wz]=g2w(px,py);
+      pts.push(new THREE.Vector3(wx,0.09,wz));
+    });
+    if(pts.length>=2){
+      const curve=new THREE.CatmullRomCurve3(pts,false,'catmullrom',0.15);
+      const tube=new THREE.Mesh(
+        new THREE.TubeGeometry(curve,Math.min(48,pts.length*4),isSel?0.065:0.036,6,false),
+        new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:isSel?0.92:0.55})
+      );
+      pathGroup.add(tube);
+    }
+    // Goal beacon ring
+    if(r.goal){
+      const[gx,gz]=g2w(r.goal.x,r.goal.y);
+      const gr=new THREE.Mesh(
+        new THREE.RingGeometry(0.45,0.58,24),
+        new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:isSel?0.8:0.35,side:THREE.DoubleSide})
+      );
+      gr.rotation.x=-Math.PI/2;gr.position.set(gx,0.03,gz);
+      pathGroup.add(gr);
+    }
+  });
+
+  // Search wavefront visualization (A* cyan / BFS violet)
+  let usedTiles=0;
+  robots.forEach(r=>{
+    if(!r.viz)return;
+    const age=(now-r.viz.t0)/1000;
+    const al=age<1.8?0.36:Math.max(0,0.36-(age-1.8)*0.22);
+    if(al<=0)return;
+    const count=Math.min(r.viz.vis.length,(age*180)|0);
+    const col=r.viz.alg=='bfs'?0xa78bfa:0x22d3ee;
+    for(let i=0;i<count&&usedTiles<260;i++){
+      let m=vizTilePool[usedTiles];
+      if(!m){
+        m=new THREE.Mesh(
+          new THREE.PlaneGeometry(CELL*0.76,CELL*0.76),
+          new THREE.MeshBasicMaterial({transparent:true,side:THREE.DoubleSide,depthWrite:false})
+        );
+        m.rotation.x=-Math.PI/2;m.position.y=0.018;
+        aiGroup.add(m);
+        vizTilePool.push(m);
+      }
+      const[vx,vy]=r.viz.vis[i];
+      const[wx,wz]=g2w(vx,vy);
+      m.position.x=wx;m.position.z=wz;
+      m.material.color.setHex(col);
+      m.material.opacity=al;
+      m.visible=true;
+      usedTiles++;
+    }
+  });
+  for(let i=usedTiles;i<vizTilePool.length;i++)vizTilePool[i].visible=false;
+
+  // Robot-to-robot yield coordination arcs
+  clearGroup(commGroup);
+  comms.forEach(m=>{
+    if(S.time-m.t>2.2)return;
+    const a=robots.find(r=>r.id==m.a),b=robots.find(r=>r.id==m.b);
+    if(!a||!b)return;
+    const pa=pos(a),pb=pos(b);
+    const[ax,az]=g2w(pa[0],pa[1]);const[bx,bz]=g2w(pb[0],pb[1]);
+    const mid=new THREE.Vector3((ax+bx)/2,1.65,(az+bz)/2);
+    const curve=new THREE.QuadraticBezierCurve3(new THREE.Vector3(ax,0.85,az),mid,new THREE.Vector3(bx,0.85,bz));
+    const arc=new THREE.Mesh(
+      new THREE.TubeGeometry(curve,16,0.03,6,false),
+      new THREE.MeshBasicMaterial({color:0xfbbf24,transparent:true,opacity:0.85})
+    );
+    commGroup.add(arc);
+  });
+
+  // Q-Learning directional policy arrows around selected robot
+  clearGroup(qGizmoGroup);
+  if(S.alg=='qlearn'&&sel&&sel.goal){
+    const[wx,wz]=g2w(sel.x,sel.y);
+    const s=sIdx(sel.x,sel.y,sel.goal.x,sel.goal.y)*4;
+    let best=-1,bv=-1e9;
+    for(let a=0;a<4;a++){
+      const nx=sel.x+DIR[a][0],ny=sel.y+DIR[a][1];
+      if(!inb(nx,ny)||g[ny][nx])continue;
+      if(q[s+a]>bv){bv=q[s+a];best=a}
+    }
+    DIR.forEach((d,a)=>{
+      const nx=sel.x+d[0],ny=sel.y+d[1];
+      const blocked=!inb(nx,ny)||g[ny][nx];
+      const isBest=a==best&&!sel.fb;
+      const arr=new THREE.Mesh(
+        new THREE.ConeGeometry(0.14,0.34,8),
+        new THREE.MeshBasicMaterial({color:blocked?0xf87171:isBest?0x34d399:0x64748b,transparent:true,opacity:isBest?0.9:0.45})
+      );
+      arr.position.set(wx+d[0]*0.95,0.08,wz+d[1]*0.95);
+      arr.rotation.x=Math.PI/2;
+      arr.rotation.z=-Math.atan2(d[0],d[1]);
+      qGizmoGroup.add(arr);
+    });
+  }
+}
+
+/* ---------- PROJECTED 2D HUD BADGES OVER 3D ---------- */
+const projVec=new THREE.Vector3();
+function updateProjectedHUD(){
+  const hud=$('hud3d');
+  if(!showLabels){hud.innerHTML='';return}
+  const w=$('viewport').clientWidth,h=$('viewport').clientHeight;
+  let html='';
+  robots.forEach(r=>{
+    const[fx,fy]=pos(r);
+    const[wx,wz]=g2w(fx,fy);
+    projVec.set(wx,r.carry!=null?1.45:1.15,wz).project(camera);
+    if(projVec.z>1)return;
+    const sx=(projVec.x*0.5+0.5)*w;
+    const sy=(-projVec.y*0.5+0.5)*h;
+    if(sx<-40||sx>w+40||sy<-40||sy>h+40)return;
+    const col=COL[(r.id-1)%8];
+    const bc=r.bat<25?'#f87171':r.bat<55?'#fbbf24':'#34d399';
+    html+=`<div class="rbadge ${r==sel?'sel':''}" data-rid="${r.id}" style="left:${sx.toFixed(1)}px;top:${sy.toFixed(1)}px">
+      <div class="rbadge-pill">
+        <span class="rbadge-id" style="color:${col}">R${r.id}</span>
+        <span class="rbadge-st">${r.st}</span>
+      </div>
+      <div class="rbadge-bat"><i style="width:${r.bat.toFixed(0)}%;background:${bc}"></i></div>
+    </div>`;
+  });
+  if(showPaths){
+    comms.forEach(m=>{
+      if(S.time-m.t>2)return;
+      const a=robots.find(r=>r.id==m.a),b=robots.find(r=>r.id==m.b);
+      if(!a||!b)return;
+      const pa=pos(a),pb=pos(b);
+      const[ax,az]=g2w(pa[0],pa[1]);const[bx,bz]=g2w(pb[0],pb[1]);
+      projVec.set((ax+bx)/2,1.8,(az+bz)/2).project(camera);
+      if(projVec.z>1)return;
+      const sx=(projVec.x*0.5+0.5)*w,sy=(-projVec.y*0.5+0.5)*h;
+      html+=`<div class="comm-tag" style="left:${sx.toFixed(1)}px;top:${sy.toFixed(1)}px">R${m.a} YIELD → R${m.b}</div>`;
+    });
+  }
+  hud.innerHTML=html;
+}
+$('hud3d').onclick=e=>{
+  const b=e.target.closest('.rbadge');
+  if(!b)return;
+  const r=robots.find(x=>x.id==+b.dataset.rid);
+  if(r){sel=r;selShelf=null;ui()}
+};
+
+/* ---------- CAMERA PRESETS, FOLLOW & 3D RAYCASTING ---------- */
+function setCameraPreset(mode,instant=false){
+  camMode=mode;
+  document.querySelectorAll('#camBar button[data-cam]').forEach(b=>b.classList.toggle('on',b.dataset.cam==mode));
+  const span=Math.max(W,H)*CELL;
+  let posV,tgtV=new THREE.Vector3(0,0,0);
+
+  if(mode=='iso'){
+    posV=new THREE.Vector3(span*0.62,span*0.60,span*0.72);
+  }else if(mode=='top'){
+    posV=new THREE.Vector3(0,span*1.12,0.01);
+  }else if(mode=='follow'){
+    if(!sel&&robots.length)sel=robots[0];
+    if(sel){
+      const[fx,fy]=pos(sel);const[wx,wz]=g2w(fx,fy);
+      tgtV.set(wx,0.45,wz);
+      posV=new THREE.Vector3(wx+5.5,5.2,wz+6.5);
+      prevFollowPos=new THREE.Vector3(wx,0,wz);
+    }
+  }else if(mode=='closeup'){
+    if(!sel&&!selShelf&&robots.length)sel=robots[0];
+    if(sel){
+      const[fx,fy]=pos(sel);const[wx,wz]=g2w(fx,fy);
+      tgtV.set(wx,0.55,wz);
+      posV=new THREE.Vector3(wx+Math.sin(sel.yaw+0.65)*3.4,1.95,wz+Math.cos(sel.yaw+0.65)*3.4);
+      prevFollowPos=new THREE.Vector3(wx,0,wz);
+    }else if(selShelf){
+      const[wx,wz]=g2w(selShelf.x,selShelf.y);
+      tgtV.set(wx,1.4,wz);
+      posV=new THREE.Vector3(wx+3.2,2.4,wz+3.6);
+    }
+  }else{
+    camLerp=null;
+    return;
+  }
+  if(!posV)return;
+  if(instant){
+    camera.position.copy(posV);
+    controls.target.copy(tgtV);
+    controls.update();
+    camLerp=null;
+  }else{
+    camLerp={pos:posV,tgt:tgtV,alpha:0};
+  }
+}
+
+function updateCameraControl(dt){
+  if(camLerp){
+    const k=Math.min(1,dt*6);
+    camera.position.lerp(camLerp.pos,k);
+    controls.target.lerp(camLerp.tgt,k);
+    if(camera.position.distanceTo(camLerp.pos)<0.12)camLerp=null;
+  }else if((camMode=='follow'||camMode=='closeup')&&sel){
+    const[fx,fy]=pos(sel);const[wx,wz]=g2w(fx,fy);
+    const cur=new THREE.Vector3(wx,0,wz);
+    if(prevFollowPos){
+      const delta=cur.clone().sub(prevFollowPos);
+      camera.position.add(delta);
+      controls.target.add(delta);
+    }
+    prevFollowPos=cur;
+  }
+  controls.update();
+}
+
+function setupPointerEvents(){
+  const ray=new THREE.Raycaster();
+  const ptr=new THREE.Vector2();
+  const floorPlane=new THREE.Plane(new THREE.Vector3(0,1,0),0);
+  const hitPt=new THREE.Vector3();
+  const dom=renderer.domElement;
+  let downPt=null;
+
+  const setPtr=e=>{
+    const rect=dom.getBoundingClientRect();
+    ptr.x=((e.clientX-rect.left)/rect.width)*2-1;
+    ptr.y=-((e.clientY-rect.top)/rect.height)*2+1;
+  };
+
+  dom.addEventListener('pointerdown',e=>{
+    downPt={x:e.clientX,y:e.clientY};
+    if(camLerp)camLerp=null;
+  });
+
+  const pickToolCell=()=>{
+    if(tool=='obstacle'||tool=='erase'){
+      const oHits=ray.intersectObjects(obstaclesGroup.children,true);
+      const oh=oHits.find(h=>h.object.userData.obsCell);
+      if(oh)return[oh.object.userData.obsCell.x,oh.object.userData.obsCell.y];
+    }
+    if(tool=='erase'){
+      const sHits=ray.intersectObjects(shelvesGroup.children,true);
+      const sh=sHits.find(h=>h.object.userData.shelf);
+      if(sh)return[sh.object.userData.shelf.x,sh.object.userData.shelf.y];
+    }
+    if(ray.ray.intersectPlane(floorPlane,hitPt)){
+      const[gx,gy]=w2g(hitPt.x,hitPt.z);
+      if(inb(gx,gy))return[gx,gy];
+    }
+    return null;
+  };
+
+  dom.addEventListener('pointermove',e=>{
+    setPtr(e);
+    ray.setFromCamera(ptr,camera);
+    const cell=pickToolCell();
+    if(cell){
+      const[gx,gy]=cell;
+      hov=[gx,gy];
+      const[wx,wz]=g2w(gx,gy);
+      hoverTileMesh.position.set(wx,0.024,wz);
+      hoverTileMesh.visible=true;
+      const col=tool=='erase'?0xf87171:tool=='obstacle'?0xfb923c:tool=='shelf'?0x34d399:0x22d3ee;
+      hoverTileMesh.material.color.setHex(col);
+    }else{
+      hov=null;hoverTileMesh.visible=false;
+    }
+  });
+
+  dom.addEventListener('pointerup',e=>{
+    if(!downPt||Math.hypot(e.clientX-downPt.x,e.clientY-downPt.y)>6)return;
+    setPtr(e);
+    ray.setFromCamera(ptr,camera);
+
+    if(tool=='select'||tool=='start'){
+      const rHits=ray.intersectObjects(robotsGroup.children,true);
+      const rh=rHits.find(h=>h.object.userData.robot);
+      if(rh){sel=rh.object.userData.robot;selShelf=null;ui();return}
+
+      if(tool=='select'){
+        const sHits=ray.intersectObjects(shelvesGroup.children,true);
+        const sh=sHits.find(h=>h.object.userData.shelf);
+        if(sh){selShelf=sh.object.userData.shelf;sel=null;ui();return}
+      }
+    }
+
+    const cell=pickToolCell();
+    if(cell){
+      if(tool=='select'){sel=null;selShelf=null;ui()}
+      else{edit(cell[0],cell[1]);ui()}
+    }
+  });
+
+  dom.addEventListener('dblclick',e=>{
+    setPtr(e);
+    ray.setFromCamera(ptr,camera);
+    const rHits=ray.intersectObjects(robotsGroup.children,true);
+    const rh=rHits.find(h=>h.object.userData.robot);
+    if(rh){sel=rh.object.userData.robot;selShelf=null;setCameraPreset('closeup');ui();return}
+    const sHits=ray.intersectObjects(shelvesGroup.children,true);
+    const sh=sHits.find(h=>h.object.userData.shelf);
+    if(sh){selShelf=sh.object.userData.shelf;sel=null;setCameraPreset('closeup');ui()}
+  });
+}
+
+/* ============================================================================
+ * 3. UI, SIDE PANEL INSPECTOR, & PERFORMANCE CHARTS
+ * ========================================================================== */
+function ch(id){
+  const c=$(id),x=c.getContext('2d'),w=c.clientWidth,h=c.clientHeight;
+  if(!w||!h)return[x,0,0];
+  c.width=w*2;c.height=h*2;x.scale(2,2);
+  x.fillStyle='#7d93b8';x.font='10px system-ui';
+  return[x,w,h];
+}
+function lineC(id,t,ss){
+  const[x,w,h]=ch(id);if(!w)return;
+  x.fillText(t,8,14);
+  let mx=-1e9,mn=0;
+  ss.forEach(s=>s.d.forEach(v=>{mx=Math.max(mx,v);mn=Math.min(mn,v)}));
+  if(mx<=mn)mx=mn+1;
+  ss.forEach(s=>{
+    if(s.d.length<2)return;
+    x.beginPath();
+    s.d.forEach((v,i)=>{
+      const px=8+i/(s.d.length-1)*(w-16),py=h-8-(v-mn)/(mx-mn)*(h-32);
+      i?x.lineTo(px,py):x.moveTo(px,py);
+    });
+    x.strokeStyle=s.c;x.lineWidth=1.8;x.stroke();
+  });
+}
+function barC(id,t,L,V,C){
+  const[x,w,h]=ch(id);if(!w)return;
+  x.fillText(t,8,14);
+  const mx=Math.max(1e-9,...V),bw=(w-16)/L.length;
+  L.forEach((l,i)=>{
+    const bh=V[i]/mx*(h-48),bx=8+i*bw+4;
+    x.fillStyle=C[i%C.length];x.fillRect(bx,h-20-bh,bw-8,bh);
+    x.fillStyle='#e2ecfa';x.fillText(l,bx,h-7);
+    x.fillText(V[i].toFixed(1),bx,h-24-bh);
+  });
+}
+
+const TOOL_HINTS={
+  select:'Select: click a robot or rack to inspect · double-click for close-up · drag to orbit',
+  obstacle:'Click any free floor cell to toggle a static industrial obstacle',
+  shelf:'Click any free floor cell to install a new 3-tier storage rack',
+  erase:'Click a rack or obstacle cell to remove it from the floor',
+  start:'Select an idle robot, then click a free floor cell to move its home dock'
+};
+
+function blockedAlertHtml(b,clickableId=null){
+  const clickAttr=clickableId!=null?`style="border-color:rgba(248,113,113,0.6);cursor:pointer" onclick="sel=robots.find(x=>x.id==${clickableId});selShelf=null;ui()"`:`style="border-color:rgba(248,113,113,0.6)"`;
+  return `<div class="dec-box" ${clickAttr}>
+    <div class="dec-act" style="color:var(--red)">${b.title}</div>
+    <div class="dec-why" style="color:#fecaca;margin-bottom:6px">${b.message}</div>
+    <div class="dec-why">
+      <b>Robot:</b> ${b.robotId} · <b>Pos:</b> ${b.pos}<br>
+      <b>Target Pkg:</b> ${b.pkgName} @ ${b.pkgCoord}<br>
+      <b>Destination:</b> ${b.destCoord}<br>
+      <b>Reason:</b> ${b.reason}
+    </div>
+  </div>`;
+}
+
+function ui(){
+  const pend=orders.filter(o=>!o.done).length;
+  const act=robots.filter(r=>r.st!='Idle'&&r.st!='Charging'&&r.st!='Delivery Impossible').length;
+  const blockedRobots=robots.filter(r=>r.st=='Delivery Impossible'&&r.blockedInfo);
+  const m=Math.floor(S.time/60),s=Math.floor(S.time%60);
+
+  // Top Bar Updates
+  $('pSim').classList.toggle('paused',!S.run);
+  $('vSim').textContent=S.run?'RUNNING':'PAUSED';
+  $('vAct').textContent=`${act} / ${robots.length}`;
+  $('vDone').textContent=S.done;
+  $('vPend').textContent=`(${pend} pend)`;
+  $('vTime').textContent=`T+ ${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+
+  // Existing Hint / Alert Bar
+  const hb=$('hintBar');
+  if(blockedRobots.length){
+    const b=blockedRobots[0].blockedInfo;
+    hb.textContent=`DELIVERY IMPOSSIBLE (${b.robotId} @ ${b.pos} → Pkg ${b.pkgCoord}, Dest ${b.destCoord}): No valid path available. All possible routes to the destination are blocked.`;
+    hb.style.borderColor='rgba(248,113,113,0.65)';
+    hb.style.color='#fecaca';
+  }else{
+    hb.textContent=TOOL_HINTS[tool]||TOOL_HINTS.select;
+    hb.style.borderColor='';
+    hb.style.color='';
+  }
+
+  // Bottom Training Pill
+  const r50=T.rw.slice(-50),ok50=T.ok.slice(-50);
+  $('tiCompact').textContent=`ep ${T.ep} · ε ${T.eps.toFixed(2)}`;
+  $('tiDetail').textContent=`Episode ${T.ep} · ε ${T.eps.toFixed(3)} · Last Reward ${(T.rw[T.rw.length-1]||0).toFixed(1)} · Avg(50) ${avg(r50).toFixed(1)} · Success ${(avg(ok50)*100).toFixed(0)}%`;
+
+  // Right Side Panel Content
+  const sb=$('sideBody');
+  const ls=S.alg=='qlearn'?(T.ep<150?'Untrained':T.ep<600?'Training':'Trained'):(S.alg=='bfs'?'BFS Planner':'A* Planner');
+  if(sideTab=='inspector'){
+    let h='';
+    if(sel){
+      const r=sel,col=COL[(r.id-1)%8],G=r.goal;
+      const pkgText=r.task?`${PR[r.task.shelf.item]} (${PCODES[r.task.shelf.item]}) @ (${r.task.shelf.x}, ${r.task.shelf.y})`:(r.carry!=null?`${PR[r.carry]} (Transit)`:'None');
+      const tgtText=G?`(${G.x}, ${G.y}) · ${G.kind}`:'—';
+      h+=`<div class="robot-header">
+        <div class="robot-id-wrap">
+          <div class="robot-swatch" style="background:${col}"></div>
+          <div>
+            <div class="robot-name">Robot R${String(r.id).padStart(2,'0')}</div>
+            <div style="font-size:10px;color:var(--muted)">Grid (${r.x}, ${r.y}) · ${(r.bat<15?1.8:3.2).toFixed(1)} c/s</div>
+          </div>
+        </div>
+        <span class="status-badge ${r.st.replace(/\s+/g,'')}">${r.st=='Delivery Impossible'?'DELIVERY IMPOSSIBLE':r.st=='Rerouting'?'REROUTING':r.st}</span>
+      </div>`;
+
+      h+=`<div class="bat-card">
+        <div class="bat-row"><span style="color:var(--muted)">Battery Level</span><b style="color:${r.bat<25?'var(--red)':'var(--green)'}">${r.bat.toFixed(0)}%</b></div>
+        <div class="bar"><i style="width:${r.bat}%;background:${r.bat<25?'var(--red)':r.bat<55?'var(--amber)':'var(--green)'}"></i></div>
+      </div>`;
+
+      h+=`<div class="kv">
+        <span>Current Task</span><b>${r.task?`Order #${r.task.id}${r.task.blocked?' (BLOCKED)':''}`:'Standby'}</b>
+        <span>Target Package</span><b>${pkgText}</b>
+        <span>Destination</span><b>${tgtText}</b>
+        <span>AI Mode</span><b>${ls}</b>
+      </div>`;
+
+      if(r.st=='Delivery Impossible'&&r.blockedInfo){
+        h+=blockedAlertHtml(r.blockedInfo);
+      }else{
+        h+=`<div class="dec-box">
+          <div class="dec-act">${r.dec?r.dec.a:'Standby'}</div>
+          <div class="dec-why">${r.dec?r.dec.why:'Awaiting order allocation.'}</div>
+        </div>`;
+        if(blockedRobots.length){
+          h+=blockedAlertHtml(blockedRobots[0].blockedInfo,blockedRobots[0].id);
+        }
+      }
+
+      h+=`<div style="display:flex;gap:6px;margin-bottom:10px">
+        <button onclick="setCameraPreset('follow')" style="flex:1;font-size:11px">Follow R${r.id}</button>
+        <button onclick="setCameraPreset('closeup')" style="flex:1;font-size:11px">Inspect 3D</button>
+      </div>`;
+
+      h+=`<div class="sec-title">Decision History</div>`;
+      h+=(r.hist.map(x=>`<div class="ln">${x}</div>`).join('')||'<div class="ln">No decisions yet</div>');
+    }else if(selShelf){
+      const s=selShelf;
+      h+=`<div class="robot-header">
+        <div>
+          <div class="robot-name" style="color:var(--cyan)">Rack (${s.x}, ${s.y})</div>
+          <div style="font-size:10px;color:var(--muted)">${PR[s.item]} · ${PCODES[s.item]}</div>
+        </div>
+        <span class="status-badge">${s.qty}/6 Stock</span>
+      </div>
+      <div class="kv">
+        <span>Product</span><b>${PR[s.item]}</b>
+        <span>Available</span><b>${s.qty-s.res} units</b>
+        <span>Reserved</span><b>${s.res} units</b>
+      </div>
+      <button class="primary" style="width:100%;margin-bottom:8px" onclick="newOrder(selShelf);ui()">+ Dispatch Order From This Rack</button>`;
+      if(blockedRobots.length)h+=blockedAlertHtml(blockedRobots[0].blockedInfo,blockedRobots[0].id);
+    }else{
+      if(blockedRobots.length){
+        h=blockedAlertHtml(blockedRobots[0].blockedInfo,blockedRobots[0].id);
+      }else{
+        h=`<div class="dec-box"><div class="dec-act">No Robot Selected</div><div class="dec-why">Click any autonomous robot or storage rack in the 3D warehouse to inspect its telemetry, target package, and live AI decisions.</div></div>`;
+      }
+    }
+    h+=`<div class="sec-title">Agent Coordination</div>`;
+    h+=(comms.slice(-5).reverse().map(c=>`<div class="ln">R${c.a} → R${c.b}: ${c.m}</div>`).join('')||'<div class="ln">No yield negotiations yet</div>');
+    sb.innerHTML=h;
+  }else if(sideTab=='fleet'){
+    let h=`<div class="sec-title">Active Fleet (${robots.length}/8)</div>`;
+    robots.forEach(r=>{
+      const col=COL[(r.id-1)%8];
+      h+=`<div class="fleet-row ${r==sel?'sel':''}" onclick="sel=robots.find(x=>x.id==${r.id});selShelf=null;ui()">
+        <div style="display:flex;align-items:center;gap:7px">
+          <span style="width:9px;height:9px;border-radius:50%;background:${col}"></span>
+          <b>R${r.id}</b>
+          <span style="color:var(--muted);font-size:10px">${r.st}</span>
+        </div>
+        <span style="font-size:10px;color:${r.bat<25?'var(--red)':'var(--green)'}">${r.bat.toFixed(0)}%</span>
+      </div>`;
+    });
+    h+=`<div class="sec-title">Warehouse Inventory</div>`;
+    PR.forEach((p,i)=>{
+      const total=shelves.filter(s=>s.item==i).reduce((a,s)=>a+s.qty,0);
+      const maxStock=Math.max(1,shelves.filter(s=>s.item==i).length*6);
+      h+=`<div class="inv-row">
+        <div class="inv-head"><span>${p} <small style="color:var(--muted)">(${PCODES[i]})</small></span><b>${total}</b></div>
+        <div class="bar"><i style="width:${(total/maxStock*100).toFixed(0)}%;background:${PCOL[i]}"></i></div>
+      </div>`;
+    });
+    sb.innerHTML=h;
+  }else{
+    sb.innerHTML=`<div class="sec-title">Simulation Event Log</div>`+
+      logs.slice(0,45).map(l=>`<div class="ln ${l.k}">[${l.t.toFixed(0).padStart(3)}s] ${l.txt}</div>`).join('');
+  }
+
+  // Analytics Modal Update when Open
+  if($('anModal').classList.contains('open')){
+    const eff=robots.length&&S.time?avg(robots.map(r=>r.busy))/S.time*100:0;
+    const tot=S.done+S.canc;
+    const kpis=[
+      ['Robots',robots.length],['Completed',S.done],['Pending',pend],['Items Picked',S.items],
+      ['Avg Delivery',avg(S.dt).toFixed(1)+'s'],['Total Distance',S.dist],['Collisions',S.coll],
+      ['Utilization',eff.toFixed(0)+'%'],['Avg Batt Used',(S.drain/Math.max(1,robots.length)).toFixed(1)+'%'],
+      ['Success Rate',(tot?S.done/tot*100:100).toFixed(0)+'%']
+    ];
+    $('modalKpis').innerHTML=kpis.map(k=>`<div class="kpi"><small>${k[0]}</small><b>${k[1]}</b></div>`).join('');
+    $('modalLog').innerHTML=logs.map(l=>`<div class="ln ${l.k}">[${l.t.toFixed(0).padStart(3)}s] ${l.txt}</div>`).join('');
+    const sm=(a,w)=>a.map((_,i)=>avg(a.slice(Math.max(0,i-w),i+1)));
+    const rw=T.rw.slice(-300);
+    lineC('c1','Q-Reward / episode (cyan raw, green avg)',[{d:rw,c:'#22d3ee66'},{d:sm(rw,20),c:'#34d399'}]);
+    lineC('c2','Orders completed (cumulative)',[{d:S.pts,c:'#34d399'}]);
+    barC('c3','Robot utilization %',robots.map(r=>'R'+r.id),robots.map(r=>S.time?r.busy/S.time*100:0),COL);
+    lineC('c4','Steps per delivery (recent 40)',[{d:S.trips.slice(-40),c:'#fb923c'}]);
+    const A=S.a2,av=a=>a.t?a.s/a.t:0;
+    barC('c5','Avg steps/delivery: A* · BFS · Q-L',['A*','BFS','Q-L'],[av(A.astar),av(A.bfs),av(A.qlearn)],['#22d3ee','#a78bfa','#34d399']);
+  }
+}
+
+/* ============================================================================
+ * 4. CONTROLS & BOOTSTRAP
+ * ========================================================================== */
+function setTool(t){
+  tool=t;
+  document.querySelectorAll('#tools button').forEach(b=>b.classList.toggle('on',b.dataset.t==t));
+  if(!robots.some(r=>r.st=='Delivery Impossible'))$('hintBar').textContent=TOOL_HINTS[t];
+}
+
+document.querySelectorAll('#camBar button[data-cam]').forEach(b=>b.onclick=()=>setCameraPreset(b.dataset.cam));
+$('bLabels').onclick=e=>{showLabels=!showLabels;e.target.classList.toggle('on',showLabels)};
+$('bPaths').onclick=e=>{showPaths=!showPaths;e.target.classList.toggle('on',showPaths)};
+
+document.querySelectorAll('.side-tabs button').forEach(b=>b.onclick=()=>{
+  sideTab=b.dataset.tab;
+  document.querySelectorAll('.side-tabs button').forEach(x=>x.classList.toggle('on',x==b));
+  ui();
+});
+
+document.querySelectorAll('#tools button').forEach(b=>b.onclick=()=>{setTool(b.dataset.t);$('toolsPop').classList.remove('open')});
+$('bToolsPop').onclick=e=>{e.stopPropagation();$('toolsPop').classList.toggle('open')};
+document.addEventListener('click',e=>{if(!e.target.closest('#toolsPop')&&e.target!=$('bToolsPop'))$('toolsPop').classList.remove('open')});
+
+$('bRun').onclick=()=>{S.run=!S.run;$('bRun').textContent=S.run?'Pause':'Resume';ui()};
+$('bReset').onclick=()=>{sel=null;world(robots.length||4);$('bRun').textContent=S.run?'Pause':'Resume';setCameraPreset('iso');ui()};
+$('spd').oninput=e=>{S.spd=+e.target.value;$('spv').textContent=S.spd+'×'};
+$('alg').onchange=e=>{S.alg=e.target.value;recheckRoutes();msg('Algorithm switched to '+e.target.selectedOptions[0].text,'w');ui()};
+$('bTr').onclick=()=>{T.on=!T.on;$('bTr').textContent=T.on?'On':'Off';$('bTr').classList.toggle('on',T.on)};
+$('bTrR').onclick=()=>{T.ep=0;T.eps=1;T.rw=[];T.ok=[];q.fill(0);msg('Q-table reset','w');ui()};
+$('bAdd').onclick=()=>{addRobot();ui()};
+$('bRem').onclick=()=>{rmRobot(sel||robots[robots.length-1]);ui()};
+$('bOrd').onclick=()=>{newOrder();ui()};
+$('bDyn').onclick=()=>{addDyn();ui()};
+$('bEnv').onclick=()=>{
+  W=Math.max(12,Math.min(34,+$('ew').value||22));
+  H=Math.max(10,Math.min(24,+$('eh').value||15));
+  sel=null;world(robots.length||4);q.fill(0);T.ep=0;T.eps=1;T.rw=[];T.ok=[];
+  $('toolsPop').classList.remove('open');
+  setCameraPreset('iso',true);ui();
+};
+
+$('bAnalytics').onclick=()=>{$('anModal').classList.add('open');ui()};
+$('bCloseAn').onclick=()=>$('anModal').classList.remove('open');
+$('anModal').onclick=e=>{if(e.target==$('anModal'))$('anModal').classList.remove('open')};
+
+function toggleFullscreen(){
+  document.body.classList.toggle('fs');
+  onResize();
+}
+$('bFull').onclick=toggleFullscreen;
+$('fsExit').onclick=toggleFullscreen;
+
+window.addEventListener('keydown',e=>{
+  if(e.target.tagName=='INPUT'||e.target.tagName=='SELECT')return;
+  if(e.key==' '){e.preventDefault();$('bRun').click()}
+  else if(e.key=='f'||e.key=='F')toggleFullscreen();
+  else if(e.key=='Escape'&&document.body.classList.contains('fs'))toggleFullscreen();
+  else if(e.key=='1')setCameraPreset('iso');
+  else if(e.key=='2')setCameraPreset('top');
+  else if(e.key=='3')setCameraPreset('free');
+  else if(e.key=='4')setCameraPreset('follow');
+  else if(e.key=='5')setCameraPreset('closeup');
+});
+
+function onResize(){
+  if(!renderer)return;
+  const wrap=$('glwrap'),w=wrap.clientWidth,h=wrap.clientHeight;
+  if(!w||!h)return;
+  camera.aspect=w/h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w,h);
+}
+window.addEventListener('resize',onResize);
+
+// Bootstrap Simulation + Three.js Scene
+world(4);
+setTool('select');
+initThree();
+msg('3D Warehouse online – A* planner + Q-learning trainer active','g');
+ui();
+
+let last=performance.now(),lu=0;
+function frame(now){
+  const dt=Math.min(0.05,(now-last)/1000);
+  last=now;
+  if(S.run){
+    const n=S.spd,sub=Math.ceil(n);
+    for(let i=0;i<sub;i++)tick(dt*n/sub);
+  }
+  if(T.on)for(let i=0;i<12;i++)trainEp();
+  updateScene3D(dt,now);
+  renderer.render(scene,camera);
+  if(now-lu>220){lu=now;ui()}
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
